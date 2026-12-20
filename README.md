@@ -18,7 +18,7 @@ Google フォーム・スプレッドシート・Google Apps Script（GAS）で�
 
 ```text
 /plugin marketplace add <owner>/<repo>
-/plugin install my-plugin@gas-event-checkin
+/plugin install gas-event-checkin@gas-event-checkin
 ```
 
 インストールすると、スキル `gas-event-checkin` が使えるようになります。「Google フォームで申込を受けて、当日は QR で受付したい」のように頼むと使われます。
@@ -44,5 +44,5 @@ Google フォーム・スプレッドシート・Google Apps Script（GAS）で�
 
 ## 同梱のライブラリ
 
-- [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 2.0.4（MIT License, Copyright (c) 2009 Kazuhiko Arase）：`plugins/my-plugin/skills/gas-event-checkin/assets/gas/QrLib.gs`
+- [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 2.0.4（MIT License, Copyright (c) 2009 Kazuhiko Arase）：`plugins/gas-event-checkin/skills/gas-event-checkin/assets/gas/QrLib.gs`
 # gas-event-checin
