@@ -1,0 +1,12 @@
+{
+  "name": "gas-event-checkin",
+  "description": "GAS でイベントの申込〜QR 受付を作る Claude Code プラグイン",
+  "owner": { "name": "torchmate-LLC" },
+  "plugins": [
+    {
+      "name": "my-plugin",
+      "source": "./plugins/my-plugin",
+      "description": "Google フォーム・スプレッドシート・GAS で、イベントの参加申込から当日の QR コード受付まで（Stripe・Square の決済を含む）を作るスキル"
+    }
+  ]
+}

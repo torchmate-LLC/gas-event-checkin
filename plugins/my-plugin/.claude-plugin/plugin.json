@@ -1,0 +1,7 @@
+{
+  "name": "my-plugin",
+  "version": "0.1.0",
+  "description": "Google フォーム・スプレッドシート・GAS で、イベントの参加申込から当日の QR コード受付まで（Stripe・Square の決済を含む）を作るスキル",
+  "author": { "name": "torchmate-LLC" },
+  "keywords": ["google-apps-script", "google-forms", "event", "qr-code", "check-in", "stripe", "square"]
+}

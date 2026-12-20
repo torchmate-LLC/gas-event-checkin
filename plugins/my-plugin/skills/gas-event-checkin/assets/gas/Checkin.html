@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <base target="_top" />
+    <meta charset="utf-8" />
+    <style>
+      :root { --ok: #1b7f3b; --warn: #a15c00; --ng: #b42318; --muted: #5b6573; }
+      * { box-sizing: border-box; }
+      body { margin: 0; font-family: system-ui, -apple-system, "Hiragino Sans", sans-serif; color: #1f2933; background: #f6f7f9; }
+      main { max-width: 560px; margin: 0 auto; padding: 16px; }
+      h1 { font-size: 1.1rem; margin: 4px 0 16px; }
+      .card { background: #fff; border-radius: 12px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,.08); margin-bottom: 16px; }
+      .badge { display: inline-block; font-size: 1.6rem; font-weight: 700; margin-bottom: 8px; }
+      .ok { color: var(--ok); } .warn { color: var(--warn); } .ng { color: var(--ng); } .muted { color: var(--muted); }
+      .card.ok { border-left: 8px solid var(--ok); } .card.warn { border-left: 8px solid var(--warn); } .card.ng { border-left: 8px solid var(--ng); }
+      dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 12px 0 0; }
+      dt { color: var(--muted); } dd { margin: 0; word-break: break-all; }
+      label { display: block; font-weight: 600; margin-bottom: 6px; }
+      input { width: 100%; font-size: 1.1rem; padding: 10px; border: 1px solid #c5cbd3; border-radius: 8px; }
+      button { font-size: 1rem; padding: 12px 16px; border-radius: 8px; border: 0; background: #1f4fd1; color: #fff; font-weight: 600; margin-top: 12px; width: 100%; }
+      button.secondary { background: #e6e9ee; color: #1f2933; }
+      button:disabled { opacity: .6; }
+      button:focus-visible, input:focus-visible { outline: 3px solid #f0b400; outline-offset: 2px; }
+      .qr { display: block; margin: 12px auto; width: 240px; height: 240px; image-rendering: pixelated; }
+      .hint { font-size: .9rem; color: var(--muted); }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1><?= eventName ?> 受付</h1>
+
+      <section id="login" class="card" hidden>
+        <form id="loginForm">
+          <label for="passcode">スタッフのパスコード</label>
+          <input id="passcode" type="password" autocomplete="current-password" required />
+          <p id="loginError" class="ng" role="alert"></p>
+          <button type="submit">確認する</button>
+        </form>
+      </section>
+
+      <section id="result" aria-live="polite"></section>
+
+      <section id="manual" class="card" hidden>
+        <form id="manualForm">
+          <label for="pidInput">参加者 ID で受付</label>
+          <input id="pidInput" autocomplete="off" autocapitalize="characters" placeholder="例：ABC-7KQ2M9XA" />
+          <button type="submit">受付する</button>
+        </form>
+        <p class="hint">参加者の QR コードは、スマホの標準カメラで読み取ってください。この画面が開いて受付されます。</p>
+      </section>
+    </main>
+
+    <script>
+      const INITIAL_PID = <?!= pidJson ?>;
+      const STORAGE_KEY = <?!= storageKeyJson ?>;
+      let currentPid = INITIAL_PID;
+      let busy = false;
+      let sessionPasscode = '';
+
+      function getPasscode() {
+        try { return localStorage.getItem(STORAGE_KEY) || sessionPasscode; } catch (e) { return sessionPasscode; }
+      }
+      function savePasscode(v) {
+        sessionPasscode = v;
+        try { localStorage.setItem(STORAGE_KEY, v); } catch (e) { /* 保存できない端末では、この画面を開いている間だけ覚える */ }
+      }
+      function clearPasscode() {
+        sessionPasscode = '';
+        try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+      }
+
+      function el(tag, attrs, text) {
+        const e = document.createElement(tag);
+        Object.keys(attrs || {}).forEach((k) => e.setAttribute(k, attrs[k]));
+        if (text != null) e.textContent = text;
+        return e;
+      }
+
+      function showLogin(message) {
+        document.getElementById('login').hidden = false;
+        document.getElementById('manual').hidden = true;
+        document.getElementById('loginError').textContent = message || '';
+        document.getElementById('passcode').focus();
+      }
+
+      function showMain() {
+        document.getElementById('login').hidden = true;
+        document.getElementById('manual').hidden = false;
+      }
+
+      function setBusy(v) {
+        busy = v;
+        document.querySelectorAll('button').forEach((b) => (b.disabled = v));
+      }
+
+      const LABELS = {
+        checked_in: { text: '✓ 受付しました', cls: 'ok' },
+        already: { text: '! 受付済みです', cls: 'warn' },
+        unpaid: { text: '× 未決済です', cls: 'ng' },
+        cancelled: { text: '× キャンセル済みです', cls: 'ng' },
+        not_found: { text: '× 参加者が見つかりません', cls: 'ng' },
+      };
+
+      function render(v) {
+        const box = document.getElementById('result');
+        box.textContent = '';
+        const label = LABELS[v.result] || { text: v.result, cls: 'muted' };
+        const card = el('div', { class: 'card ' + label.cls });
+        card.appendChild(el('div', { class: 'badge ' + label.cls }, label.text));
+        if (v.result === 'already' && v.checkedInAt) card.appendChild(el('p', {}, '受付日時：' + v.checkedInAt));
+        if (v.result === 'not_found') card.appendChild(el('p', {}, 'QR コードか参加者 ID を確認してください。'));
+
+        if (v.participantId) {
+          const dl = el('dl');
+          const rows = [['参加者 ID', v.participantId], ['氏名', v.name], ['プラン', v.planName + (v.amountText ? '（' + v.amountText + '）' : '')]];
+          if (v.paymentStatus) rows.push(['決済', v.paymentStatus]);
+          if (v.receipt) rows.push(['領収書', v.receipt + (v.receiptName ? '（' + v.receiptName + '）' : '')]);
+          rows.forEach((r) => { dl.appendChild(el('dt', {}, r[0])); dl.appendChild(el('dd', {}, r[1] || '')); });
+          card.appendChild(dl);
+        }
+
+        if (v.result === 'unpaid') {
+          if (v.payQr) {
+            card.appendChild(el('p', {}, '参加者のスマホでこの QR コードを読み取り、決済してもらってください。'));
+            card.appendChild(el('img', { class: 'qr', src: v.payQr, alt: '決済リンクの QR コード' }));
+          }
+          if (v.message) card.appendChild(el('p', { class: 'ng', role: 'alert' }, v.message));
+          card.appendChild(el('p', { class: 'hint' }, '決済が終わったら、下のボタンを押すか、ページを再読み込みしてください。決済を確認でき次第、受付済みにします。'));
+          const btn = el('button', { type: 'button' }, '決済を確認して受付');
+          btn.addEventListener('click', () => checkin(v.participantId));
+          card.appendChild(btn);
+        }
+        box.appendChild(card);
+        card.setAttribute('tabindex', '-1');
+        card.focus();
+      }
+
+      function checkin(pid) {
+        if (busy || !pid) return;
+        currentPid = pid;
+        setBusy(true);
+        const box = document.getElementById('result');
+        box.textContent = '';
+        box.appendChild(el('div', { class: 'card muted' }, '確認しています…'));
+        google.script.run
+          .withSuccessHandler((v) => { setBusy(false); render(v); })
+          .withFailureHandler((err) => {
+            setBusy(false);
+            box.textContent = '';
+            if (String(err && err.message).indexOf('PASSCODE_INVALID') >= 0) {
+              clearPasscode();
+              showLogin('パスコードが正しくありません。');
+              return;
+            }
+            const card = el('div', { class: 'card ng' });
+            card.appendChild(el('div', { class: 'badge ng' }, '× エラー'));
+            card.appendChild(el('p', { role: 'alert' }, (err && err.message) || '通信に失敗しました。'));
+            const retry = el('button', { type: 'button' }, 'もう一度試す');
+            retry.addEventListener('click', () => checkin(pid));
+            card.appendChild(retry);
+            box.appendChild(card);
+          })
+          .apiCheckin(getPasscode(), pid);
+      }
+
+      document.getElementById('loginForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (busy) return;
+        const v = document.getElementById('passcode').value.trim();
+        setBusy(true);
+        google.script.run
+          .withSuccessHandler(() => {
+            setBusy(false);
+            savePasscode(v);
+            showMain();
+            if (currentPid) checkin(currentPid);
+          })
+          .withFailureHandler((err) => {
+            setBusy(false);
+            const m = String(err && err.message);
+            showLogin(m.indexOf('PASSCODE_INVALID') >= 0 ? 'パスコードが正しくありません。' : m);
+          })
+          .apiVerifyPasscode(v);
+      });
+
+      document.getElementById('manualForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const v = document.getElementById('pidInput').value.trim().toUpperCase();
+        if (v) checkin(v);
+      });
+
+      if (!getPasscode()) {
+        showLogin();
+      } else {
+        showMain();
+        if (currentPid) checkin(currentPid);
+      }
+    </script>
+  </body>
+</html>

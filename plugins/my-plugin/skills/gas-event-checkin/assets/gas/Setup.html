@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <base target="_top" />
+    <meta charset="utf-8" />
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; font-family: system-ui, -apple-system, "Hiragino Sans", sans-serif; color: #1f2933; background: #f6f7f9; }
+      main { max-width: 640px; margin: 0 auto; padding: 16px; }
+      h1 { font-size: 1.2rem; } h2 { font-size: 1rem; margin: 0 0 8px; }
+      .card { background: #fff; border-radius: 12px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,.08); margin-bottom: 16px; }
+      .ok { color: #1b7f3b; } .ng { color: #b42318; } .muted { color: #5b6573; font-size: .9rem; }
+      label { display: block; font-weight: 600; margin: 8px 0 6px; }
+      input { width: 100%; font-size: 1rem; padding: 10px; border: 1px solid #c5cbd3; border-radius: 8px; }
+      button { font-size: 1rem; padding: 12px 16px; border-radius: 8px; border: 0; background: #1f4fd1; color: #fff; font-weight: 600; margin-top: 12px; }
+      button:disabled { opacity: .6; }
+      button:focus-visible, input:focus-visible { outline: 3px solid #f0b400; outline-offset: 2px; }
+      dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; margin: 0; }
+      dt { color: #5b6573; } dd { margin: 0; word-break: break-all; }
+      ul { padding-left: 1.2em; margin: 0; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1><?= eventName ?> セットアップ</h1>
+
+      <section class="card">
+        <h2>状態</h2>
+        <ul id="status"><li class="muted">読み込んでいます…</li></ul>
+      </section>
+
+      <section class="card" id="secretsCard" hidden>
+        <h2>1. 決済サービスのキーを登録</h2>
+        <form id="secretsForm">
+          <label for="secret" id="secretLabel"></label>
+          <input id="secret" type="password" autocomplete="off" required />
+          <p class="muted" id="secretHelp"></p>
+          <p id="secretsMsg" role="alert"></p>
+          <button type="submit">登録して確かめる</button>
+        </form>
+      </section>
+
+      <section class="card" id="setupCard" hidden>
+        <h2 id="setupTitle">2. セットアップを実行</h2>
+        <p class="muted">スプレッドシート・フォーム・各シート・トリガーを作ります。1〜2 分かかることがあります。</p>
+        <p id="setupMsg" role="alert"></p>
+        <button type="button" id="runSetup">セットアップを実行</button>
+      </section>
+
+      <section class="card" id="resultCard" hidden>
+        <h2>完了</h2>
+        <dl id="result"></dl>
+        <p class="muted">スタッフのパスコードは、当日の受付画面で使います。スプレッドシートのメニュー「イベント受付」からも確かめられます。</p>
+      </section>
+    </main>
+
+    <script>
+      const TOKEN = <?!= tokenJson ?>;
+      const PROVIDER = <?!= JSON.stringify(provider) ?>;
+      const HELP = {
+        stripe: {
+          label: 'Stripe のシークレットキー（rk_… を推奨）',
+          help: '制限付きキーに要る権限：Checkout Sessions・Events・Payment Links の読み取り。テストなら rk_test_…、本番なら rk_live_…。Payment Link を Stripe MCP で作っていない場合は、Products・Prices・Payment Links の書き込みも要ります。',
+        },
+        square: {
+          label: 'Square のアクセストークン',
+          help: '要る権限：ORDERS_READ・ORDERS_WRITE・PAYMENTS_READ・PAYMENTS_WRITE。sandbox と本番でトークンが違います。',
+        },
+      };
+
+      function el(tag, attrs, text) {
+        const e = document.createElement(tag);
+        Object.keys(attrs || {}).forEach((k) => e.setAttribute(k, attrs[k]));
+        if (text != null) e.textContent = text;
+        return e;
+      }
+
+      function call(fn, args, onOk, onNg) {
+        document.querySelectorAll('button').forEach((b) => (b.disabled = true));
+        google.script.run
+          .withSuccessHandler((v) => { document.querySelectorAll('button').forEach((b) => (b.disabled = false)); onOk(v); })
+          .withFailureHandler((err) => { document.querySelectorAll('button').forEach((b) => (b.disabled = false)); onNg((err && err.message) || String(err)); })
+          [fn].apply(null, [TOKEN].concat(args));
+      }
+
+      function item(ok, text) {
+        return el('li', { class: ok ? 'ok' : 'ng' }, (ok ? '✓ ' : '× ') + text);
+      }
+
+      function renderStatus(st) {
+        const ul = document.getElementById('status');
+        ul.textContent = '';
+        ul.appendChild(item(st.configOk, st.configOk ? '設定（CONFIG）に誤りはありません' : st.configError));
+        ul.appendChild(item(!!st.webAppUrl, st.webAppUrl ? 'Web アプリの URL：' + st.webAppUrl : 'Web アプリの URL が未設定です'));
+        if (PROVIDER !== 'none') ul.appendChild(item(st.secretsReady, st.secretsReady ? '決済サービスのキー：登録済み' : '決済サービスのキー：未登録'));
+        ul.appendChild(item(st.setupDone, st.setupDone ? 'セットアップ：完了' : 'セットアップ：未実行'));
+        if (st.setupDone) {
+          ul.appendChild(item(true, 'トリガー：' + st.triggers.join('・')));
+          ul.appendChild(item(true, '申込：' + st.counts.participants + ' 件'));
+        }
+        document.getElementById('secretsCard').hidden = PROVIDER === 'none';
+        document.getElementById('setupCard').hidden = st.setupDone;
+        document.getElementById('runSetup').disabled = !st.configOk || !st.secretsReady || !st.webAppUrl;
+        if (PROVIDER === 'none') document.getElementById('setupTitle').textContent = 'セットアップを実行';
+      }
+
+      function load() {
+        call('apiSetupStatus', [], renderStatus, (m) => {
+          const ul = document.getElementById('status');
+          ul.textContent = '';
+          ul.appendChild(item(false, m));
+        });
+      }
+
+      if (PROVIDER !== 'none') {
+        document.getElementById('secretLabel').textContent = HELP[PROVIDER].label;
+        document.getElementById('secretHelp').textContent = HELP[PROVIDER].help;
+      }
+
+      document.getElementById('secretsForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const v = document.getElementById('secret').value;
+        const msg = document.getElementById('secretsMsg');
+        msg.className = 'muted';
+        msg.textContent = '確かめています…';
+        const secrets = {};
+        secrets[PROVIDER] = v;
+        call('apiSaveSecrets', [secrets], (r) => {
+          document.getElementById('secret').value = '';
+          msg.className = 'ok';
+          msg.textContent = '✓ 登録しました（' + r.mode + '）。';
+          load();
+        }, (m) => { msg.className = 'ng'; msg.textContent = '× ' + m; });
+      });
+
+      document.getElementById('runSetup').addEventListener('click', () => {
+        const msg = document.getElementById('setupMsg');
+        msg.className = 'muted';
+        msg.textContent = '実行しています…';
+        call('apiRunSetup', [], (info) => {
+          msg.textContent = '';
+          const dl = document.getElementById('result');
+          dl.textContent = '';
+          Object.keys(info).forEach((k) => {
+            dl.appendChild(el('dt', {}, k));
+            const dd = el('dd');
+            if (/^https:\/\//.test(info[k])) dd.appendChild(el('a', { href: info[k], target: '_blank', rel: 'noopener' }, info[k]));
+            else dd.textContent = info[k];
+            dl.appendChild(dd);
+          });
+          document.getElementById('resultCard').hidden = false;
+          load();
+        }, (m) => { msg.className = 'ng'; msg.textContent = '× ' + m; });
+      });
+
+      load();
+    </script>
+  </body>
+</html>
