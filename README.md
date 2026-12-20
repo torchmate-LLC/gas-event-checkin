@@ -10,6 +10,7 @@ Google フォーム・スプレッドシート・Google Apps Script（GAS）で�
 - 申込時に参加者 ID から QR コードを作り、Google Drive の指定のフォルダ・構成に保存する
 - フォーム送信時の自動返信メール（決済が有効なら、プランに応じた決済リンク入り）と、当日前の QR コードの一斉送信
 - Stripe・Square の決済リンクと Webhook で、決済ステータスを自動で更新する
+- 決済が済んだら決済完了メールを自動で送る（1 人 1 回）。領収書が必要な参加者には領収書の PDF を作って添付する。現金など決済サービスを通さない支払いは、参加者一覧で「決済済」にしてからメニューで送る
 - 当日の QR 受付の Web アプリ。未決済の参加者には決済の QR を出し、決済を確かめられ次第、受付済みにする
 
 本番の動作（申込・決済・受付）は、すべて GAS だけで動きます。Claude は準備のときだけ、clasp・Stripe MCP・Stripe CLI・Square MCP を使います。
@@ -45,4 +46,3 @@ Google フォーム・スプレッドシート・Google Apps Script（GAS）で�
 ## 同梱のライブラリ
 
 - [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 2.0.4（MIT License, Copyright (c) 2009 Kazuhiko Arase）：`plugins/gas-event-checkin/skills/gas-event-checkin/assets/gas/QrLib.gs`
-# gas-event-checin
