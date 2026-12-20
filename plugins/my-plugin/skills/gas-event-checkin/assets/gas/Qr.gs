@@ -1,7 +1,7 @@
 /**
  * QR コードの作成と Drive への保存。
  *
- * QR の中身は「受付 Web アプリの URL?pid=参加者ID」。スタッフがスマホの標準カメラで読むと受付画面が開く。
+ * QR の中身は「受付 Web アプリの URL?pid=参加者ID」。受付画面のカメラか、スマホの標準カメラで読む。
  * 受付にはスタッフのパスコードが要るので、参加者が自分で読んでも受付済みにはならない。
  * Web アプリの URL が変わると配った QR が使えなくなるので、再デプロイは「デプロイを管理 → 編集 → 新しいバージョン」で行う。
  */
@@ -51,7 +51,7 @@ function pathVars_(rec) {
   };
 }
 
-/** pathTemplate に従ってフォルダをたどり（なければ作り）、保存先のフォルダを返す。 */
+/** pathTemplate に従ってフォルダをたどり（なければ作り）、保存先のフォルダを返す。領収書の PDF も同じフォルダに保存する。 */
 function qrFolderFor_(rec) {
   let folder = qrRootFolder_();
   fillPath_(CONFIG.drive.pathTemplate, pathVars_(rec))
@@ -62,19 +62,20 @@ function qrFolderFor_(rec) {
   return folder;
 }
 
-/** 参加者の QR を作り、行に Drive の URL とファイル ID を書く。前の QR があればゴミ箱に移す。 */
+/** 参加者の QR を作り、行に Drive の URL を書く。前の QR があればゴミ箱に移す。 */
 function createQrForRecord_(ctx, row, rec) {
   const fileName = safeName_(fillPath_(CONFIG.qr.fileNameTemplate || '{participantId}', pathVars_(rec)), 100);
   const blob = createQrBlob_(qrContent_(rec.participantId), fileName);
   const file = qrFolderFor_(rec).createFile(blob);
-  if (rec.qrFileId) {
+  const oldId = driveFileIdFromUrl_(rec.qrUrl);
+  if (oldId) {
     try {
-      DriveApp.getFileById(rec.qrFileId).setTrashed(true);
+      DriveApp.getFileById(oldId).setTrashed(true);
     } catch (err) {
       console.warn(`[QR] ${rec.participantId}: 前の QR を削除できませんでした（${err.message}）`);
     }
   }
-  updateRecord_(ctx, row, { qrUrl: file.getUrl(), qrFileId: file.getId() });
+  updateRecord_(ctx, row, { qrUrl: file.getUrl() });
   return file;
 }
 
@@ -85,7 +86,7 @@ function regenerateMissingQr() {
   let done = 0;
   let left = 0;
   readAllRecords_(ctx).forEach((rec) => {
-    if (rec.qrFileId || rec.status === STATUS.CANCELLED) return;
+    if (driveFileIdFromUrl_(rec.qrUrl) || rec.status === STATUS.CANCELLED) return;
     if (Date.now() - started > 4.5 * 60 * 1000) {
       left++;
       return;

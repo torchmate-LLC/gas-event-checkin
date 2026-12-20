@@ -5,42 +5,66 @@
  * 分類シートは FILTER 関数で参加者一覧を表示するだけなので、編集は参加者一覧で行う。
  */
 
-/** 参加者一覧の列。CONFIG によって増減する。 */
+/**
+ * プルダウンの値ごとの色（背景・文字）。条件付き書式で付ける。受付画面の色（Checkin.html の .chip-…）とそろえる。
+ * ファイルの読み込み順に左右されないよう、定数ではなく関数にしている。
+ */
+function choiceColors_() {
+  const gray = { bg: '#e8eaed', fg: '#3c4043' };
+  const green = { bg: '#d4edda', fg: '#0d652d' };
+  return {
+    [STATUS.NOT_ATTENDED]: gray,
+    [STATUS.ATTENDED]: green,
+    [STATUS.CANCELLED]: { bg: '#fad2cf', fg: '#a50e0e' },
+    [PAYMENT_STATUS.UNPAID]: { bg: '#fde2c4', fg: '#8a4b00' },
+    [PAYMENT_STATUS.PAID]: green,
+    [PAYMENT_STATUS.NOT_REQUIRED]: gray,
+  };
+}
+
+/**
+ * 参加者一覧の列。CONFIG によって増減する。
+ * width は最低の幅（px）。見出しが全部見える幅より狭ければ、見出しに合わせる。
+ */
 function participantColumns_() {
+  const DATE = 'yyyy/mm/dd hh:mm';
   const cols = [
-    { key: 'participantId', header: '参加者ID' },
-    { key: 'registeredAt', header: '登録日時', format: 'yyyy/mm/dd hh:mm' },
+    { key: 'participantId', header: '参加者ID', width: 120 },
     { key: 'status', header: '参加者ステータス', choices: [STATUS.NOT_ATTENDED, STATUS.ATTENDED, STATUS.CANCELLED] },
   ];
   if (paymentEnabled_()) {
     cols.push(
       { key: 'paymentStatus', header: '決済ステータス', choices: [PAYMENT_STATUS.UNPAID, PAYMENT_STATUS.PAID, PAYMENT_STATUS.NOT_REQUIRED] },
-      { key: 'paidAt', header: '決済日時', format: 'yyyy/mm/dd hh:mm' },
-      { key: 'paymentRef', header: '決済ID' },
-      { key: 'paymentLink', header: '決済リンク' }
+      { key: 'paidAt', header: '決済日時', format: DATE, width: 130 },
+      { key: 'paymentRef', header: '決済ID', width: 160 },
+      { key: 'paymentLink', header: '決済リンク', width: 200 }
     );
-    if (CONFIG.payment.provider === 'square') cols.push({ key: 'paymentOrderId', header: 'Square注文ID' });
+    if (CONFIG.payment.provider === 'square') cols.push({ key: 'paymentOrderId', header: 'Square注文ID', width: 160 });
   }
   cols.push(
-    { key: 'name', header: '氏名' },
-    { key: 'email', header: 'メールアドレス' },
-    { key: 'plan', header: 'プラン' },
+    { key: 'name', header: '氏名', width: 120 },
+    { key: 'email', header: 'メールアドレス', width: 200 },
+    { key: 'plan', header: 'プラン', width: 100 },
     { key: 'planId', header: 'プランID' },
     { key: 'amount', header: '金額', format: '#,##0' }
   );
   if (CONFIG.receipt.enabled) {
-    cols.push({ key: 'receipt', header: '領収書' }, { key: 'receiptName', header: '領収書の宛名' });
+    cols.push({ key: 'receipt', header: '領収書' }, { key: 'receiptName', header: '領収書の宛名', width: 160 });
+    if (paymentEnabled_()) cols.push({ key: 'receiptUrl', header: '領収書PDF', width: 200 });
   }
-  (CONFIG.fields || []).forEach((f) => cols.push({ key: f.key, header: f.label }));
+  (CONFIG.fields || []).forEach((f) => cols.push({ key: f.key, header: f.label, width: 100 }));
+  cols.push({ key: 'qrUrl', header: 'QRコード', width: 200 }, { key: 'qrSentAt', header: 'QR送信日時', format: DATE, width: 130 });
+  if (paymentEnabled_()) cols.push({ key: 'paidMailSentAt', header: '決済完了メール送信日時', format: DATE, width: 130 });
   cols.push(
-    { key: 'qrUrl', header: 'QRコード' },
-    { key: 'qrFileId', header: 'QRファイルID' },
-    { key: 'qrSentAt', header: 'QR送信日時', format: 'yyyy/mm/dd hh:mm' },
-    { key: 'checkedInAt', header: '受付日時', format: 'yyyy/mm/dd hh:mm' },
-    { key: 'responseId', header: 'フォーム回答ID' },
-    { key: 'error', header: 'エラー' },
-    { key: 'note', header: '備考' }
+    { key: 'checkedInAt', header: '受付日時', format: DATE, width: 130 },
+    { key: 'error', header: 'エラー', width: 200 },
+    { key: 'note', header: '備考', width: 160 },
+    { key: 'registeredAt', header: '登録日時', format: DATE, width: 130 }
   );
+  const colors = choiceColors_();
+  cols.forEach((c) => {
+    if (c.choices) c.colors = c.choices.filter((v) => colors[v]).map((v) => Object.assign({ value: v }, colors[v]));
+  });
   return cols;
 }
 
@@ -135,6 +159,15 @@ function appendRecord_(ctx, rec) {
   return ctx.sheet.getLastRow();
 }
 
+/** 「エラー」列の、prefix で始まるエラーを msg に置き換える（msg が空なら消す）。ほかのエラーは残す。 */
+function setError_(ctx, row, prefix, msg) {
+  if (!ctx.index.error) return;
+  const current = String(ctx.sheet.getRange(row, ctx.index.error).getValue() || '');
+  const others = current.split(' / ').filter((e) => e && e.indexOf(`${prefix}：`) !== 0);
+  const next = (msg ? others.concat(`${prefix}：${msg}`) : others).join(' / ');
+  if (next !== current) updateRecord_(ctx, row, { error: next });
+}
+
 // ---- 作成 ----
 
 /**
@@ -162,7 +195,7 @@ function buildParticipantSheet_(ss) {
     }
     if (c.format) range.setNumberFormat(c.format);
   });
-  sheet.autoResizeColumns(1, headers.length);
+  applyColumnStyles_(sheet, headers);
   return sheet;
 }
 
@@ -216,8 +249,60 @@ function buildViewSheets_(ss) {
     sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold').setBackground('#f5f5f5');
     sheet.getRange('A2').setFormula(`=IFERROR(FILTER(${src}!A2:${lastCol}, ${cond}), "")`);
     sheet.setFrozenRows(1);
+    sheet.setFrozenColumns(1);
+    // FILTER の結果には参加者一覧の書式が付かないので、日時などの表示形式をこのシートにも付ける
+    applyColumnStyles_(sheet, headers);
     sheet.getRange(1, 1).setNote('このシートは参加者一覧から自動で表示しています。編集は参加者一覧で行ってください。');
     created.push(d.name);
   });
   setProp_('VIEW_SHEETS', JSON.stringify(created));
+}
+
+// ---- 列の幅・表示形式・色 ----
+
+/** 見出しの文字が全部見える幅（px）。全角は 1 文字 15px、半角は 8px、余白とプルダウンの矢印の分を足す。 */
+function headerWidth_(text, hasDropdown) {
+  let w = 0;
+  for (const ch of String(text || '')) w += /[\x20-\x7e\uff61-\uff9f]/.test(ch) ? 8 : 15;
+  return w + 28 + (hasDropdown ? 24 : 0);
+}
+
+/**
+ * 列の幅・表示形式（日時・金額）・プルダウンの色を付ける。参加者一覧と分類シートの両方で使う。
+ * 列は見出しの文字で探す（管理者が足した列は、見出しに合わせた幅だけ付ける）。
+ */
+function applyColumnStyles_(sheet, headers) {
+  const byHeader = {};
+  participantColumns_().forEach((c) => (byHeader[c.header] = c));
+  const rows = Math.max(sheet.getMaxRows() - 1, 1);
+  headers.forEach((h, i) => {
+    if (!h) return;
+    const c = byHeader[h] || {};
+    sheet.setColumnWidth(i + 1, Math.max(headerWidth_(h, !!c.choices), c.width || 0));
+    if (c.format) sheet.getRange(2, i + 1, rows, 1).setNumberFormat(c.format);
+  });
+  applyChoiceColors_(sheet, headers);
+}
+
+/** 参加者ステータス・決済ステータスの値ごとに、条件付き書式で色を付ける（前に付けた同じ列の書式は置き換える）。 */
+function applyChoiceColors_(sheet, headers) {
+  const targets = participantColumns_()
+    .filter((c) => c.colors && c.colors.length)
+    .map((c) => ({ col: headers.indexOf(c.header) + 1, colors: c.colors }))
+    .filter((t) => t.col > 0);
+  const targetCols = targets.map((t) => t.col);
+  const kept = sheet
+    .getConditionalFormatRules()
+    .filter((r) => !r.getRanges().some((rg) => rg.getNumColumns() === 1 && targetCols.indexOf(rg.getColumn()) >= 0));
+  const rows = Math.max(sheet.getMaxRows() - 1, 1);
+  const added = [];
+  targets.forEach((t) => {
+    const range = sheet.getRange(2, t.col, rows, 1);
+    t.colors.forEach((c) => {
+      added.push(
+        SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo(c.value).setBackground(c.bg).setFontColor(c.fg).setRanges([range]).build()
+      );
+    });
+  });
+  sheet.setConditionalFormatRules(kept.concat(added));
 }

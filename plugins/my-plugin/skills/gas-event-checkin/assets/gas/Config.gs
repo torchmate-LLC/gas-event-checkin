@@ -51,8 +51,22 @@ const CONFIG = {
   },
 
   receipt: {
-    // true のとき、フォームに「領収書（必要／不要）」と「領収書の宛名」を足す
+    // true のとき、フォームに「領収書（必要／不要）」と「領収書の宛名」を足す。
+    // 決済が有効なら、決済が完了したとき、領収書が「必要」の人に領収書の PDF を作って決済完了メールに添付する
+    // （PDF は QR コードと同じ Drive のフォルダに保存する）。
     enabled: true,
+    // 領収書の発行者。issuerName が空なら event.organizer
+    issuerName: '',
+    issuerAddress: '',
+    issuerTel: '',
+    // 適格請求書発行事業者の登録番号（T + 13 桁）。登録していなければ ''
+    registrationNumber: '',
+    // 但し書き。{{eventName}} {{planName}} を使える
+    purpose: '{{eventName}} 参加費（{{planName}}）として',
+    // 金額（税込）に含まれる消費税の税率（%）：10・8・0（0 なら内訳を書かない）
+    taxRate: 10,
+    // PDF のファイル名。{participantId}・{name}・{planName}・{eventName} を使える（.pdf は自動で付く）
+    fileNameTemplate: '領収書_{participantId}',
   },
 
   // 固定項目（氏名・メールアドレス・プラン・領収書）以外のフォーム項目。
@@ -101,7 +115,8 @@ const CONFIG = {
     qrSendAt: '2027-03-17T10:00:00+09:00',
 
     // 差し込み：{{eventName}} {{eventDate}} {{venue}} {{organizer}} {{contactEmail}}
-    //   {{name}} {{participantId}} {{planName}} {{price}} {{paymentLink}} {{receiptName}}
+    //   {{name}} {{participantId}} {{planName}} {{price}} {{amount}} {{paymentLink}} {{receiptName}}
+    //   決済完了メールだけ：{{paidAt}} {{receiptNo}}
     // 条件ブロック：{{#needsPayment}}…{{/needsPayment}}（未決済で決済が必要なとき）
     //   {{#paid}}…{{/paid}} {{#free}}…{{/free}} {{#receiptRequired}}…{{/receiptRequired}}
     //   {{^key}}…{{/key}} は key が偽のときだけ出す
@@ -124,6 +139,30 @@ const CONFIG = {
         '{{paymentLink}}',
         '',
         '{{/needsPayment}}',
+        '受付用の QR コードは、開催日の数日前にメールでお送りします。',
+        '',
+        'ご不明な点は {{contactEmail}} までお問い合わせください。',
+        '',
+        '{{organizer}}',
+      ].join('\n'),
+    },
+
+    // 決済が完了したときに送る（決済が有効なときだけ使う）。領収書が必要な人には領収書の PDF を添付する。
+    paidMail: {
+      subject: '【サンプル勉強会 2027】お支払いが完了しました',
+      body: [
+        '{{name}} 様',
+        '',
+        '{{eventName}} の参加費のお支払いを確認しました。ありがとうございます。',
+        '',
+        '参加者 ID：{{participantId}}',
+        'プラン：{{planName}}',
+        'お支払い金額：{{amount}}',
+        'お支払い日時：{{paidAt}}',
+        '',
+        '{{#receiptRequired}}領収書（No. {{receiptNo}}・宛名：{{receiptName}} 様）を PDF で添付しました。',
+        '',
+        '{{/receiptRequired}}',
         '受付用の QR コードは、開催日の数日前にメールでお送りします。',
         '',
         'ご不明な点は {{contactEmail}} までお問い合わせください。',

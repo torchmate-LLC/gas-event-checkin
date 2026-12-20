@@ -6,6 +6,8 @@
  *    GAS ではリクエストヘッダーが読めず、署名を検証できないため。
  * 2. 定期同期（syncPayments・時間主導トリガー）：Webhook が届かなかったときの取りこぼしを拾う。
  * 3. 受付時の確認（apiCheckin）：未決済の参加者を読み取ったとき、その場で API に問い合わせる。
+ *
+ * 決済済みになったら、決済完了メール（領収書が必要なら PDF を添付）を送る（Receipt.gs）。
  */
 
 /** 新しい参加者の決済リンクを用意する。行に書く値を返す。 */
@@ -55,6 +57,13 @@ function menuSyncPayments() {
  */
 function markPaid_(participantId, info) {
   if (!participantId) return false;
+  const paid = markPaidInSheet_(participantId, info);
+  // ロックの外で送る（送信済みなら何もしない）
+  if (paid) sendPaidMailFor_(participantId);
+  return paid;
+}
+
+function markPaidInSheet_(participantId, info) {
   return withLock_(() => {
     const ctx = getSheetContext_();
     const row = findRow_(ctx, 'participantId', participantId);

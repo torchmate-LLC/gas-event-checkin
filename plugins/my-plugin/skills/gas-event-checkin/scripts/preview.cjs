@@ -2,13 +2,15 @@
 /**
  * 生成した GAS プロジェクトを、Google に反映する前に手元で確かめる。
  *
- *   node preview.cjs <GAS のフォルダ> [--qr <出力する GIF のパス>]
+ *   node preview.cjs <GAS のフォルダ> [--qr <出力する GIF のパス>] [--receipt <出力する HTML のパス>]
  *
  * - すべての .gs の構文を確かめる
  * - validateConfig_() で CONFIG の誤りを探す
  * - フォームの項目・参加者一覧の列・分類シートを一覧にする
  * - プランごと（決済前・決済後、領収書の要・不要）に、自動返信と QR メールの文面を出す
+ * - 決済が有効なら、決済完了メールの文面も出す
  * - --qr を付けると、サンプルの QR 画像を書き出す（QR ライブラリが動くかの確認）
+ * - --receipt を付けると、サンプルの領収書（PDF にする前の HTML）を書き出す
  *
  * GAS のサービス（SpreadsheetApp など）は呼ばない。
  */
@@ -18,11 +20,13 @@ const vm = require('vm');
 
 const dir = process.argv[2];
 if (!dir) {
-  console.error('使い方：node preview.cjs <GAS のフォルダ> [--qr <出力する GIF のパス>]');
+  console.error('使い方：node preview.cjs <GAS のフォルダ> [--qr <出力する GIF のパス>] [--receipt <出力する HTML のパス>]');
   process.exit(2);
 }
 const qrIndex = process.argv.indexOf('--qr');
 const qrOut = qrIndex > 0 ? process.argv[qrIndex + 1] : null;
+const receiptIndex = process.argv.indexOf('--receipt');
+const receiptOut = receiptIndex > 0 ? process.argv[receiptIndex + 1] : null;
 
 const context = vm.createContext({ console });
 const files = fs.readdirSync(dir).filter((f) => f.endsWith('.gs')).sort();
@@ -121,7 +125,20 @@ cases.forEach((c, i) => {
   line(`\n== メールの例 ${i + 1}：${c.plan.name}${c.paymentStatus ? '・' + c.paymentStatus : ''}${c.receipt ? '・領収書' + c.receipt : ''} ==`);
   line(`--- 自動返信 ---\n件名：${auto.s}\n${auto.b}`);
   line(`--- QR メール（テキスト版）---\n件名：${qr.subject}\n${qr.body}`);
+  if (c.paymentStatus === '決済済' && CONFIG.mail.paidMail) {
+    const paid = run('(() => { const v = mailVars_(__rec, __plan, { paidAt: "2027/02/01 10:00", receiptNo: receiptNo_(__rec) }); return { s: renderTemplate_(CONFIG.mail.paidMail.subject, v), b: renderTemplate_(CONFIG.mail.paidMail.body, v).split(QR_MARKER).join("") }; })()');
+    line(`--- 決済完了メール${c.receipt === '必要' ? '（領収書の PDF を添付）' : ''} ---\n件名：${paid.s}\n${paid.b}`);
+  }
 });
+
+if (receiptOut) {
+  const plan = CONFIG.plans.find((p) => p.price > 0) || CONFIG.plans[0];
+  context.__rec = { participantId: `${CONFIG.idPrefix}-7KQ2M9XA`, name: '山田 太郎', plan: plan.name, planId: plan.id, amount: plan.price, receiptName: '株式会社サンプル' };
+  context.__plan = plan;
+  const html = run('buildReceiptHtml_(receiptDataFrom_(__rec, __plan, __plan.price, "2027年2月1日", "2027年2月1日"))');
+  fs.writeFileSync(receiptOut, html);
+  line(`\n✓ サンプルの領収書（HTML）を書き出しました：${receiptOut}`);
+}
 
 if (qrOut) {
   const qr = run(`(() => { const q = qrcode(0, 'M'); q.addData('https://script.google.com/macros/s/XXXX/exec?pid=${CONFIG.idPrefix}-7KQ2M9XA'); q.make(); return q.createDataURL(8, 4); })()`);

@@ -7,8 +7,8 @@ const TZ = 'Asia/Tokyo';
 const FIELD_TYPES = ['text', 'paragraph', 'choice', 'dropdown', 'checkbox', 'date'];
 const RESERVED_KEYS = [
   'participantId', 'registeredAt', 'status', 'paymentStatus', 'paidAt', 'paymentRef', 'paymentLink',
-  'paymentOrderId', 'name', 'email', 'plan', 'planId', 'amount', 'receipt', 'receiptName', 'qrUrl',
-  'qrFileId', 'qrSentAt', 'checkedInAt', 'responseId', 'error', 'note',
+  'paymentOrderId', 'name', 'email', 'plan', 'planId', 'amount', 'receipt', 'receiptName', 'receiptNo',
+  'receiptUrl', 'paidMailSentAt', 'qrUrl', 'qrSentAt', 'checkedInAt', 'error', 'note',
 ];
 
 // ---- スクリプト プロパティ ----
@@ -76,6 +76,21 @@ function randomString_(len) {
 function sanitizeCell_(v) {
   if (typeof v === 'string' && /^[=+\-@]/.test(v)) return "'" + v;
   return v;
+}
+
+/** Drive のファイルの URL（…/file/d/<ID>/…）からファイル ID を取り出す。 */
+function driveFileIdFromUrl_(url) {
+  const m = String(url || '').match(/\/d\/([A-Za-z0-9_-]{10,})/) || String(url || '').match(/[?&]id=([A-Za-z0-9_-]{10,})/);
+  return m ? m[1] : '';
+}
+
+/** 氏名の検索用に、全角・半角、大文字・小文字、空白の違いをそろえる。 */
+function normalizeForSearch_(s) {
+  return String(s || '')
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[\s\u3000]+/g, '')
+    .replace(/[\u30a1-\u30f6]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60)); // カタカナ → ひらがな
 }
 
 /** {placeholder} を差し込む（フォルダ名・ファイル名用）。 */
@@ -213,6 +228,15 @@ function validateConfig_() {
   ['autoReply', 'qrMail'].forEach((k) => {
     if (!c.mail[k] || !c.mail[k].subject || !c.mail[k].body) errors.push(`mail.${k} の subject・body を書いてください。`);
   });
+  if (paymentEnabled_() && (!c.mail.paidMail || !c.mail.paidMail.subject || !c.mail.paidMail.body)) {
+    errors.push('決済が有効なときは、mail.paidMail の subject・body を書いてください。');
+  }
+  if (c.receipt.enabled) {
+    if (c.receipt.registrationNumber && !/^T\d{13}$/.test(c.receipt.registrationNumber)) {
+      errors.push('receipt.registrationNumber は T + 13 桁の数字にしてください（ない場合は空）。');
+    }
+    if (c.receipt.taxRate != null && [0, 8, 10].indexOf(c.receipt.taxRate) < 0) errors.push('receipt.taxRate は 10・8・0 のどれかにしてください。');
+  }
   if (c.mail.qrMail && c.mail.qrMail.body && c.mail.qrMail.body.indexOf('{{qrImage}}') < 0) {
     errors.push('mail.qrMail.body に {{qrImage}} を入れてください。');
   }

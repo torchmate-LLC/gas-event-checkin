@@ -2,6 +2,8 @@
  * フォーム送信時の処理（インストール型トリガー）。
  *
  * 1. 参加者 ID を発行し、参加者一覧に 1 行足す（ロックの中で行い、ID の重複と二重登録を防ぐ）
+ *    参加者 ID はフォームの回答 ID から決まった形で作る（participantIdForResponse_）。同じ回答で 2 回動いても
+ *    同じ ID になるので、シートに回答 ID の列を置かずに二重登録を防げる。
  * 2. 決済リンクを用意する（決済が必要なプランのとき）
  * 3. QR コードを作って Drive に保存する
  * 4. 自動返信メールを送る
@@ -15,14 +17,11 @@ function onFormSubmit(e) {
 
   const created = withLock_(() => {
     const ctx = getSheetContext_();
-    // 同じ回答で 2 回動いたとき（トリガーの再実行など）は何もしない
-    if (findRow_(ctx, 'responseId', response.getId())) return null;
+    // 同じ回答で 2 回動いたとき（トリガーの再実行など）は同じ ID になるので、何もしない
+    const participantId = participantIdForResponse_(response.getId());
+    if (findRow_(ctx, 'participantId', participantId)) return null;
 
     const plan = resolvePlan_(answers.plan);
-    let participantId;
-    do {
-      participantId = `${CONFIG.idPrefix}-${randomString_(8)}`;
-    } while (findRow_(ctx, 'participantId', participantId));
 
     const rec = {
       participantId,
@@ -33,7 +32,6 @@ function onFormSubmit(e) {
       plan: plan ? plan.name : answers.plan || '',
       planId: plan ? plan.id : '',
       amount: plan ? plan.price : '',
-      responseId: response.getId(),
     };
     if (paymentEnabled_()) rec.paymentStatus = needsPayment_(plan) ? PAYMENT_STATUS.UNPAID : PAYMENT_STATUS.NOT_REQUIRED;
     if (CONFIG.receipt.enabled) {
@@ -49,6 +47,18 @@ function onFormSubmit(e) {
   if (!created) return;
 
   processNewParticipant_(created.row, created.plan);
+}
+
+/**
+ * フォームの回答 ID から参加者 ID を作る（HMAC-SHA256 の先頭 8 文字。紛らわしい文字は使わない）。
+ * 鍵（KEYS.setup）を混ぜるので、回答 ID から参加者 ID を推測できない。
+ */
+function participantIdForResponse_(responseId) {
+  const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const bytes = Utilities.computeHmacSha256Signature(`participant:${responseId}`, String(KEYS.setup));
+  let s = '';
+  for (let i = 0; i < 8; i++) s += alphabet[(bytes[i] + 256) % 32];
+  return `${CONFIG.idPrefix}-${s}`;
 }
 
 /** 決済リンク・QR・自動返信。行番号を受け取り、各段階で最新の行を読み直す。 */

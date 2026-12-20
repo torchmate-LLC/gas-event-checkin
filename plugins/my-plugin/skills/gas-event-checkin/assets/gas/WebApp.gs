@@ -1,7 +1,7 @@
 /**
  * Web アプリ。1 つのデプロイで次を受ける。デプロイの設定：実行ユーザー「自分」・アクセス「全員」（appsscript.json の webapp）。
  *
- * - 受付画面（GET ?pid=…）：スタッフのパスコードがないと何もできない。
+ * - 受付画面（GET ?pid=…）：スタッフのパスコードがないと何もできない。カメラでの QR の読み取り・氏名の検索ができる。
  * - セットアップ画面（GET ?page=setup&token=KEYS.setup）：キーの登録とセットアップの実行。
  * - 状態確認（GET ?page=status&token=KEYS.setup）：JSON。個人情報は含まない。Claude が curl で読む。
  * - Webhook（POST ?provider=stripe|square&key=KEYS.webhook）：鍵が一致したときだけ処理する。
@@ -143,6 +143,33 @@ function apiCheckin(passcode, rawPid) {
     return checkinView_(latest, 'checked_in');
   });
   return result;
+}
+
+/**
+ * 氏名（または参加者 ID の一部）で参加者を探す。受付画面の検索で使う。最大 20 件。
+ * 返すのは受付に要る項目だけ（メールアドレスなどは返さない）。
+ */
+function apiSearch(passcode, query) {
+  assertStaff_(passcode);
+  const q = normalizeForSearch_(query);
+  if (!q) return { results: [], more: false };
+  const ctx = getSheetContext_();
+  const hits = readAllRecords_(ctx).filter(
+    (r) => normalizeForSearch_(r.name).indexOf(q) >= 0 || normalizeForSearch_(r.participantId).indexOf(q) >= 0
+  );
+  return {
+    results: hits.slice(0, 20).map((r) => {
+      const plan = planById_(r.planId);
+      return {
+        participantId: r.participantId,
+        name: r.name,
+        planName: plan ? plan.name : r.plan,
+        status: r.status,
+        paymentStatus: r.paymentStatus || '',
+      };
+    }),
+    more: hits.length > 20,
+  };
 }
 
 function checkinView_(rec, result) {

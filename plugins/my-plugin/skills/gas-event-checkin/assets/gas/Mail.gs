@@ -1,5 +1,5 @@
 /**
- * メールの送信（自動返信・QR の一斉送信）。
+ * メールの送信（自動返信・QR の一斉送信）。決済完了メールは Receipt.gs。
  *
  * 1 日に送れる数に上限がある（無料の Gmail で約 100 通、Google Workspace で約 1,500 通）。
  * QR の一斉送信は、上限か実行時間（約 5 分）に達したら止め、続きを自動で予約する。
@@ -7,10 +7,11 @@
 
 const QR_MARKER = '[[QR_IMAGE]]';
 
-/** メールの差し込みの値。GAS のサービスを使わない（scripts/preview.js でも使う）。 */
-function mailVars_(rec, plan) {
+/** メールの差し込みの値。GAS のサービスを使わない（scripts/preview.cjs でも使う）。extra で値を足せる。 */
+function mailVars_(rec, plan, extra) {
   const paid = rec.paymentStatus === PAYMENT_STATUS.PAID;
-  return {
+  const amount = rec.amount !== '' && rec.amount != null ? Number(rec.amount) : plan ? plan.price : 0;
+  return Object.assign({
     eventName: CONFIG.event.name,
     eventDate: CONFIG.event.dateText,
     venue: CONFIG.event.venue,
@@ -26,8 +27,11 @@ function mailVars_(rec, plan) {
     paymentLink: rec.paymentLink || '',
     receiptRequired: CONFIG.receipt.enabled && rec.receipt === RECEIPT.REQUIRED,
     receiptName: rec.receiptName || '',
+    amount: formatYen_(amount),
+    paidAt: '',
+    receiptNo: '',
     qrImage: QR_MARKER,
-  };
+  }, extra || {});
 }
 
 function mailOptions_() {
@@ -65,7 +69,7 @@ function buildQrMail_(rec, plan) {
 
 function sendQrMail_(rec) {
   const plan = planById_(rec.planId);
-  const blob = DriveApp.getFileById(rec.qrFileId).getBlob();
+  const blob = DriveApp.getFileById(driveFileIdFromUrl_(rec.qrUrl)).getBlob();
   const mail = buildQrMail_(rec, plan);
   MailApp.sendEmail(
     Object.assign(
@@ -95,7 +99,7 @@ function sendQrEmails() {
   let reason = '';
   readAllRecords_(ctx).forEach((rec) => {
     if (rec.qrSentAt || rec.status === STATUS.CANCELLED || !rec.email) return;
-    if (!rec.qrFileId) {
+    if (!driveFileIdFromUrl_(rec.qrUrl)) {
       failed++;
       updateRecord_(ctx, rec._row, { error: 'QR：QR コードがないため送信できませんでした。「QR コードを作成」を実行してください。' });
       return;

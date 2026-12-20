@@ -9,6 +9,7 @@
       body { margin: 0; font-family: system-ui, -apple-system, "Hiragino Sans", sans-serif; color: #1f2933; background: #f6f7f9; }
       main { max-width: 560px; margin: 0 auto; padding: 16px; }
       h1 { font-size: 1.1rem; margin: 4px 0 16px; }
+      h2 { font-size: 1rem; margin: 0 0 10px; }
       .card { background: #fff; border-radius: 12px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,.08); margin-bottom: 16px; }
       .badge { display: inline-block; font-size: 1.6rem; font-weight: 700; margin-bottom: 8px; }
       .ok { color: var(--ok); } .warn { color: var(--warn); } .ng { color: var(--ng); } .muted { color: var(--muted); }
@@ -19,10 +20,24 @@
       input { width: 100%; font-size: 1.1rem; padding: 10px; border: 1px solid #c5cbd3; border-radius: 8px; }
       button { font-size: 1rem; padding: 12px 16px; border-radius: 8px; border: 0; background: #1f4fd1; color: #fff; font-weight: 600; margin-top: 12px; width: 100%; }
       button.secondary { background: #e6e9ee; color: #1f2933; }
+      button.small { width: auto; margin: 0; padding: 8px 14px; font-size: .95rem; }
       button:disabled { opacity: .6; }
       button:focus-visible, input:focus-visible { outline: 3px solid #f0b400; outline-offset: 2px; }
       .qr { display: block; margin: 12px auto; width: 240px; height: 240px; image-rendering: pixelated; }
       .hint { font-size: .9rem; color: var(--muted); }
+      .camera { position: relative; margin-top: 12px; background: #000; border-radius: 8px; overflow: hidden; aspect-ratio: 1 / 1; }
+      .camera video { width: 100%; height: 100%; object-fit: cover; display: block; }
+      .camera .frame { position: absolute; inset: 15%; border: 3px solid rgba(255,255,255,.85); border-radius: 12px; pointer-events: none; }
+      .results { list-style: none; padding: 0; margin: 12px 0 0; }
+      .results li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid #e6e9ee; }
+      .results .info { flex: 1; min-width: 0; }
+      .results .name { font-weight: 700; }
+      .results .sub { font-size: .85rem; color: var(--muted); word-break: break-all; }
+      .chip { display: inline-block; font-size: .8rem; padding: 1px 8px; border-radius: 999px; margin-right: 4px; }
+      .chip-未参加, .chip-対象外 { background: #e8eaed; color: #3c4043; }
+      .chip-参加済, .chip-決済済 { background: #d4edda; color: #0d652d; }
+      .chip-キャンセル { background: #fad2cf; color: #a50e0e; }
+      .chip-未決済 { background: #fde2c4; color: #8a4b00; }
     </style>
   </head>
   <body>
@@ -40,19 +55,44 @@
 
       <section id="result" aria-live="polite"></section>
 
-      <section id="manual" class="card" hidden>
-        <form id="manualForm">
-          <label for="pidInput">参加者 ID で受付</label>
-          <input id="pidInput" autocomplete="off" autocapitalize="characters" placeholder="例：ABC-7KQ2M9XA" />
-          <button type="submit">受付する</button>
-        </form>
-        <p class="hint">参加者の QR コードは、スマホの標準カメラで読み取ってください。この画面が開いて受付されます。</p>
-      </section>
+      <div id="main" hidden>
+        <section class="card">
+          <h2>QR コードを読み取る</h2>
+          <button id="cameraBtn" type="button">カメラを起動</button>
+          <div id="cameraBox" class="camera" hidden>
+            <video id="video" playsinline muted autoplay></video>
+            <div class="frame" aria-hidden="true"></div>
+          </div>
+          <p id="cameraMsg" class="hint" role="status">参加者の QR コードを枠の中に写すと、自動で受付します。</p>
+          <canvas id="canvas" hidden></canvas>
+        </section>
+
+        <section class="card">
+          <form id="searchForm">
+            <label for="searchInput">氏名で検索</label>
+            <input id="searchInput" type="search" autocomplete="off" placeholder="例：山田（姓・名の一部でも可）" />
+            <button type="submit">検索する</button>
+          </form>
+          <p id="searchMsg" class="hint" role="status"></p>
+          <ul id="searchResults" class="results"></ul>
+        </section>
+
+        <section class="card">
+          <form id="manualForm">
+            <label for="pidInput">参加者 ID で受付</label>
+            <input id="pidInput" autocomplete="off" autocapitalize="characters" placeholder="例：ABC-7KQ2M9XA" />
+            <button type="submit">受付する</button>
+          </form>
+          <p class="hint">スマホの標準カメラで QR コードを読み取っても、この画面が開いて受付されます。</p>
+        </section>
+      </div>
     </main>
 
     <script>
       const INITIAL_PID = <?!= pidJson ?>;
       const STORAGE_KEY = <?!= storageKeyJson ?>;
+      const JSQR_SRC = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
+      const JSQR_SRI = 'sha384-b5Ya4Bq3qCyz39m2ISh+4DxjAIljdeFwK/BsXLuj9gugaNwAcj/ia15fxNZL9Nlx';
       let currentPid = INITIAL_PID;
       let busy = false;
       let sessionPasscode = '';
@@ -77,21 +117,40 @@
       }
 
       function showLogin(message) {
+        stopCamera();
         document.getElementById('login').hidden = false;
-        document.getElementById('manual').hidden = true;
+        document.getElementById('main').hidden = true;
         document.getElementById('loginError').textContent = message || '';
         document.getElementById('passcode').focus();
       }
 
       function showMain() {
         document.getElementById('login').hidden = true;
-        document.getElementById('manual').hidden = false;
+        document.getElementById('main').hidden = false;
       }
 
       function setBusy(v) {
         busy = v;
         document.querySelectorAll('button').forEach((b) => (b.disabled = v));
       }
+
+      /** サーバーの関数を呼ぶ。パスコードの誤りならログイン画面に戻す。 */
+      function callApi(fn, args, onOk, onErr) {
+        const runner = google.script.run
+          .withSuccessHandler(onOk)
+          .withFailureHandler((err) => {
+            if (String(err && err.message).indexOf('PASSCODE_INVALID') >= 0) {
+              setBusy(false);
+              clearPasscode();
+              showLogin('パスコードが正しくありません。');
+              return;
+            }
+            onErr(err);
+          });
+        runner[fn].apply(runner, args);
+      }
+
+      // ---- 受付の結果 ----
 
       const LABELS = {
         checked_in: { text: '✓ 受付しました', cls: 'ok' },
@@ -133,6 +192,7 @@
         box.appendChild(card);
         card.setAttribute('tabindex', '-1');
         card.focus();
+        box.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
 
       function checkin(pid) {
@@ -142,26 +202,210 @@
         const box = document.getElementById('result');
         box.textContent = '';
         box.appendChild(el('div', { class: 'card muted' }, '確認しています…'));
-        google.script.run
-          .withSuccessHandler((v) => { setBusy(false); render(v); })
-          .withFailureHandler((err) => {
-            setBusy(false);
-            box.textContent = '';
-            if (String(err && err.message).indexOf('PASSCODE_INVALID') >= 0) {
-              clearPasscode();
-              showLogin('パスコードが正しくありません。');
-              return;
-            }
-            const card = el('div', { class: 'card ng' });
-            card.appendChild(el('div', { class: 'badge ng' }, '× エラー'));
-            card.appendChild(el('p', { role: 'alert' }, (err && err.message) || '通信に失敗しました。'));
-            const retry = el('button', { type: 'button' }, 'もう一度試す');
-            retry.addEventListener('click', () => checkin(pid));
-            card.appendChild(retry);
-            box.appendChild(card);
-          })
-          .apiCheckin(getPasscode(), pid);
+        callApi('apiCheckin', [getPasscode(), pid], (v) => { setBusy(false); render(v); }, (err) => {
+          setBusy(false);
+          box.textContent = '';
+          const card = el('div', { class: 'card ng' });
+          card.appendChild(el('div', { class: 'badge ng' }, '× エラー'));
+          card.appendChild(el('p', { role: 'alert' }, (err && err.message) || '通信に失敗しました。'));
+          const retry = el('button', { type: 'button' }, 'もう一度試す');
+          retry.addEventListener('click', () => checkin(pid));
+          card.appendChild(retry);
+          box.appendChild(card);
+        });
       }
+
+      // ---- カメラで QR を読み取る ----
+      // Android の Chrome などは BarcodeDetector を使い、ない端末（iPhone の Safari など）は jsQR を読み込んで使う。
+
+      const scanner = { stream: null, timer: null, detector: null, lastText: '', lastAt: 0 };
+      let jsQrPromise = null;
+
+      function loadJsQr() {
+        if (window.jsQR) return Promise.resolve();
+        if (!jsQrPromise) {
+          jsQrPromise = new Promise((resolve, reject) => {
+            const s = document.createElement('script');
+            s.src = JSQR_SRC;
+            s.integrity = JSQR_SRI;
+            s.crossOrigin = 'anonymous';
+            s.onload = () => resolve();
+            s.onerror = () => { jsQrPromise = null; reject(new Error('QR の読み取り機能を読み込めませんでした。通信状況を確認してください。')); };
+            document.head.appendChild(s);
+          });
+        }
+        return jsQrPromise;
+      }
+
+      function cameraMsg(text, cls) {
+        const m = document.getElementById('cameraMsg');
+        m.textContent = text;
+        m.className = 'hint' + (cls ? ' ' + cls : '');
+      }
+
+      async function startCamera() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          cameraMsg('この端末・ブラウザではカメラを使えません。スマホの標準カメラで QR を読み取るか、氏名で検索してください。', 'ng');
+          return;
+        }
+        const btn = document.getElementById('cameraBtn');
+        btn.disabled = true;
+        cameraMsg('カメラを起動しています…');
+        try {
+          scanner.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+          const video = document.getElementById('video');
+          video.srcObject = scanner.stream;
+          document.getElementById('cameraBox').hidden = false;
+          await video.play();
+          scanner.detector = null;
+          if ('BarcodeDetector' in window) {
+            try {
+              const formats = await window.BarcodeDetector.getSupportedFormats();
+              if (formats.indexOf('qr_code') >= 0) scanner.detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+            } catch (e) { scanner.detector = null; }
+          }
+          if (!scanner.detector) await loadJsQr();
+          btn.textContent = 'カメラを止める';
+          cameraMsg('参加者の QR コードを枠の中に写すと、自動で受付します。');
+          tick();
+        } catch (err) {
+          stopCamera();
+          const name = err && err.name;
+          cameraMsg(
+            name === 'NotAllowedError' ? 'カメラの使用が許可されていません。ブラウザの設定で、このページのカメラを許可してから、もう一度押してください。'
+              : name === 'NotFoundError' ? 'カメラが見つかりません。'
+              : name === 'NotReadableError' ? 'カメラをほかのアプリが使っています。ほかのアプリを閉じてから、もう一度押してください。'
+              : (err && err.message) || 'カメラを起動できませんでした。',
+            'ng'
+          );
+        } finally {
+          btn.disabled = busy;
+        }
+      }
+
+      function stopCamera() {
+        clearTimeout(scanner.timer);
+        scanner.timer = null;
+        if (scanner.stream) scanner.stream.getTracks().forEach((t) => t.stop());
+        scanner.stream = null;
+        const video = document.getElementById('video');
+        if (video) video.srcObject = null;
+        const box = document.getElementById('cameraBox');
+        if (box) box.hidden = true;
+        const btn = document.getElementById('cameraBtn');
+        if (btn) btn.textContent = 'カメラを起動';
+      }
+
+      async function scanFrame() {
+        const video = document.getElementById('video');
+        if (busy || video.readyState < 2 || !video.videoWidth) return '';
+        if (scanner.detector) {
+          const codes = await scanner.detector.detect(video);
+          return codes.length ? codes[0].rawValue : '';
+        }
+        const canvas = document.getElementById('canvas');
+        const scale = Math.min(1, 640 / Math.max(video.videoWidth, video.videoHeight));
+        canvas.width = Math.round(video.videoWidth * scale);
+        canvas.height = Math.round(video.videoHeight * scale);
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const code = window.jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
+        return code ? code.data : '';
+      }
+
+      function tick() {
+        if (!scanner.stream) return;
+        scanFrame()
+          .then((text) => { if (text) onScan(text); })
+          .catch(() => {})
+          .finally(() => { if (scanner.stream) scanner.timer = setTimeout(tick, 250); });
+      }
+
+      /** QR の中身（受付画面の URL?pid=… か、参加者 ID）から参加者 ID を取り出す。 */
+      function extractPid(text) {
+        const m = String(text).match(/[?&]pid=([^&#\s]+)/);
+        let v = m ? m[1] : String(text);
+        try { v = decodeURIComponent(v); } catch (e) {}
+        v = v.trim().toUpperCase();
+        return /^[A-Z0-9]{1,10}-[A-Z0-9]{8}$/.test(v) ? v : '';
+      }
+
+      function onScan(text) {
+        const now = Date.now();
+        // 同じ QR を写したままでも、続けて受付しない
+        if (text === scanner.lastText && now - scanner.lastAt < 5000) return;
+        scanner.lastText = text;
+        scanner.lastAt = now;
+        const pid = extractPid(text);
+        if (!pid) {
+          cameraMsg('受付用の QR コードではありません。', 'ng');
+          return;
+        }
+        cameraMsg('読み取りました：' + pid, 'ok');
+        if (navigator.vibrate) navigator.vibrate(80);
+        checkin(pid);
+      }
+
+      document.getElementById('cameraBtn').addEventListener('click', () => {
+        if (scanner.stream) stopCamera();
+        else startCamera();
+      });
+
+      // 画面を離れたらカメラを止める（電池の消費を抑える）
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden && scanner.stream) {
+          stopCamera();
+          cameraMsg('画面を離れたためカメラを止めました。もう一度起動してください。');
+        }
+      });
+
+      // ---- 氏名で検索 ----
+
+      function renderSearch(res) {
+        const list = document.getElementById('searchResults');
+        const msg = document.getElementById('searchMsg');
+        list.textContent = '';
+        msg.className = 'hint';
+        if (!res.results.length) {
+          msg.textContent = '該当する参加者がいません。';
+          return;
+        }
+        msg.textContent = res.results.length + ' 件' + (res.more ? '（21 件以上あります。もっと詳しく入力してください）' : '');
+        res.results.forEach((r) => {
+          const li = el('li');
+          const info = el('div', { class: 'info' });
+          info.appendChild(el('div', { class: 'name' }, r.name || '（氏名なし）'));
+          info.appendChild(el('div', { class: 'sub' }, r.participantId + '・' + (r.planName || '')));
+          const chips = el('div');
+          chips.appendChild(el('span', { class: 'chip chip-' + r.status }, r.status));
+          if (r.paymentStatus) chips.appendChild(el('span', { class: 'chip chip-' + r.paymentStatus }, r.paymentStatus));
+          info.appendChild(chips);
+          li.appendChild(info);
+          const btn = el('button', { type: 'button', class: 'small' }, '受付する');
+          btn.addEventListener('click', () => checkin(r.participantId));
+          li.appendChild(btn);
+          list.appendChild(li);
+        });
+      }
+
+      document.getElementById('searchForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const q = document.getElementById('searchInput').value.trim();
+        const msg = document.getElementById('searchMsg');
+        if (!q || busy) return;
+        setBusy(true);
+        msg.className = 'hint';
+        msg.textContent = '検索しています…';
+        document.getElementById('searchResults').textContent = '';
+        callApi('apiSearch', [getPasscode(), q], (res) => { setBusy(false); renderSearch(res); }, (err) => {
+          setBusy(false);
+          msg.className = 'hint ng';
+          msg.textContent = (err && err.message) || '検索に失敗しました。';
+        });
+      });
+
+      // ---- ログイン・参加者 ID ----
 
       document.getElementById('loginForm').addEventListener('submit', (e) => {
         e.preventDefault();

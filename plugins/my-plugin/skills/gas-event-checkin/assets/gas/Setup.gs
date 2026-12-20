@@ -154,8 +154,10 @@ function setupStatus_() {
       paid: records.filter((r) => r.paymentStatus === PAYMENT_STATUS.PAID).length,
       attended: records.filter((r) => r.status === STATUS.ATTENDED).length,
       cancelled: records.filter((r) => r.status === STATUS.CANCELLED).length,
-      withoutQr: records.filter((r) => !r.qrFileId && r.status !== STATUS.CANCELLED).length,
+      withoutQr: records.filter((r) => !driveFileIdFromUrl_(r.qrUrl) && r.status !== STATUS.CANCELLED).length,
       qrSent: records.filter((r) => r.qrSentAt).length,
+      paidMailPending: records.filter((r) => r.paymentStatus === PAYMENT_STATUS.PAID && !r.paidMailSentAt && r.status !== STATUS.CANCELLED).length,
+      receiptsIssued: records.filter((r) => driveFileIdFromUrl_(r.receiptUrl)).length,
       withError: records.filter((r) => r.error).length,
     };
     // エラーは参加者 ID と内容だけ（氏名・メールアドレスは返さない）

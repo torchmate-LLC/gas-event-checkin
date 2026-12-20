@@ -22,7 +22,8 @@
 | Stripe の Payment Link | `payment.stripe.paymentLinks` | Stripe MCP で作ったものを `{ general: { url: 'https://buy.stripe.com/...', id: 'plink_...' } }` の形で書く。既存の URL だけでもよい。空のプランは setup で GAS が作る |
 | Web アプリの URL | `webApp.url`・`webApp.deploymentId` | clasp でデプロイした後に書く（references/deploy.md）。聞き取りでは聞かない |
 | Square のロケーション | `payment.square.locationId` | Square MCP で一覧を取り、ユーザーに選んでもらう（references/payments.md）。テストなら `environment: 'sandbox'` |
-| 領収書 | `receipt.enabled` | true なら、フォームに「領収書（必要／不要）」と「領収書の宛名」が入る |
+| 領収書 | `receipt.enabled` | true なら、フォームに「領収書（必要／不要）」と「領収書の宛名」が入る。決済が有効なら、決済の完了時に「必要」の人へ領収書の PDF を作って決済完了メールに添付する（QR と同じフォルダに保存） |
+| 領収書の発行者・但し書き・税率 | `receipt.issuerName`・`issuerAddress`・`issuerTel`・`registrationNumber`・`purpose`・`taxRate` | 発行者名が空なら `event.organizer`。登録番号（インボイス）は T + 13 桁。ないなら空。税率は 10・8・0（0 なら内訳なし） |
 | 追加の項目 | `fields` | 下の「fields」を参照 |
 | 項目による参加者の振り分け | `fields[].splitSheet` | 選択肢ごとの分類シートを作る |
 | プラン別・領収書のシート | `splitSheets.byPlan`・`splitSheets.receipt` | 基本は両方 true |
@@ -63,11 +64,11 @@ fields: [
 
 ## 3. メールの文章の書き方
 
-`mail.autoReply`（フォーム送信時の自動返信）と `mail.qrMail`（当日前の QR の送信）の件名・本文を、イベントに合わせて書く。
+`mail.autoReply`（フォーム送信時の自動返信）・`mail.paidMail`（決済の完了時。決済が有効なときだけ）・`mail.qrMail`（当日前の QR の送信）の件名・本文を、イベントに合わせて書く。
 
 - イベントの性格（勉強会・カンファレンス・セミナー・懇親会・社内イベント・ファンミーティングなど）と、主催者がどんな立場か（企業・学生団体・個人）に合わせて、敬語の硬さを決める。迷ったら丁寧語にする。
 - 件名には `【イベント名】` を付け、何のメールかが件名だけで分かるようにする。
-- 差し込みに使える値：`{{eventName}}` `{{eventDate}}` `{{venue}}` `{{organizer}}` `{{contactEmail}}` `{{name}}` `{{participantId}}` `{{planName}}` `{{price}}` `{{paymentLink}}` `{{receiptName}}`
+- 差し込みに使える値：`{{eventName}}` `{{eventDate}}` `{{venue}}` `{{organizer}}` `{{contactEmail}}` `{{name}}` `{{participantId}}` `{{planName}}` `{{price}}` `{{amount}}` `{{paymentLink}}` `{{receiptName}}`。決済完了メールだけ `{{paidAt}}`（決済日時）・`{{receiptNo}}`（領収書の番号）
 - 条件ブロック：
   - `{{#needsPayment}}…{{/needsPayment}}`：決済が必要で未決済のときだけ出す。**決済が有効なら、決済リンク `{{paymentLink}}` をこのブロックの中に入れる**
   - `{{#paid}}…{{/paid}}`：決済済みのとき
@@ -75,6 +76,7 @@ fields: [
   - `{{#receiptRequired}}…{{/receiptRequired}}`：領収書が必要なとき
   - `{{^key}}…{{/key}}`：`key` が偽のとき
 - QR メールの本文には、QR の画像を入れる位置に `{{qrImage}}` を必ず書く。
+- 決済完了メールには、`{{#receiptRequired}}…{{/receiptRequired}}` で「領収書を添付した」旨を書く（領収書が必要な人にだけ PDF が添付される）。
 - 決済が `none` なら、決済に関する文言とブロックを本文から消す。
 - 本文は配列を `join('\n')` でつなぐ形にすると、差分が読みやすい。
 - 書いたら `node scripts/preview.cjs <フォルダ>` でプランごとの文面を出し、ユーザーに見せる。

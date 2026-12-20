@@ -4,7 +4,9 @@ function onOpenSpreadsheet() {
     .createMenu('イベント受付')
     .addItem('QR コードを送信（未送信の人）', 'menuSendQrEmails')
     .addItem('QR コードを作成（未作成の人）', 'regenerateMissingQr');
-  if (paymentEnabled_()) menu.addItem('決済状況を同期', 'menuSyncPayments');
+  if (paymentEnabled_()) {
+    menu.addItem('決済状況を同期', 'menuSyncPayments').addItem('決済完了メールを送信（未送信の人）', 'menuSendPendingPaidMails');
+  }
   menu
     .addSeparator()
     .addItem('列と分類シートを更新', 'syncColumns')
