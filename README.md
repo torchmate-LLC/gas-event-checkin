@@ -18,7 +18,7 @@ Google フォーム・スプレッドシート・Google Apps Script（GAS）で�
 ## インストール
 
 ```text
-/plugin marketplace add <owner>/<repo>
+/plugin marketplace add torchmate-LLC/gas-event-checkin
 /plugin install gas-event-checkin@gas-event-checkin
 ```
 
