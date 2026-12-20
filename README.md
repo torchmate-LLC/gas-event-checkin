@@ -1,0 +1,48 @@
+# gas-event-checkin
+
+Google フォーム・スプレッドシート・Google Apps Script（GAS）で、イベントの参加申込から当日の QR コード受付までを作る Claude Code プラグインです。
+
+## できること
+
+- Google フォームとスプレッドシートを作り、申込を受け付けられる状態にする
+  - 「フォーム回答」シートと、参加者 ID・参加者ステータス（未参加／参加済／キャンセル）・決済ステータス（未決済／決済済）を持つ「参加者一覧」
+  - プラン別・領収書が必要な参加者・項目の選択肢別の分類シート
+- 申込時に参加者 ID から QR コードを作り、Google Drive の指定のフォルダ・構成に保存する
+- フォーム送信時の自動返信メール（決済が有効なら、プランに応じた決済リンク入り）と、当日前の QR コードの一斉送信
+- Stripe・Square の決済リンクと Webhook で、決済ステータスを自動で更新する
+- 当日の QR 受付の Web アプリ。未決済の参加者には決済の QR を出し、決済を確かめられ次第、受付済みにする
+
+本番の動作（申込・決済・受付）は、すべて GAS だけで動きます。Claude は準備のときだけ、clasp・Stripe MCP・Stripe CLI・Square MCP を使います。
+
+## インストール
+
+```text
+/plugin marketplace add <owner>/<repo>
+/plugin install my-plugin@gas-event-checkin
+```
+
+インストールすると、スキル `gas-event-checkin` が使えるようになります。「Google フォームで申込を受けて、当日は QR で受付したい」のように頼むと使われます。
+
+## 必要なもの
+
+| もの | 用途 |
+|---|---|
+| Google アカウント | フォーム・スプレッドシート・Drive・GAS |
+| [clasp](https://github.com/google/clasp)（`npm install -g @google/clasp`） | GAS のプロジェクトの作成・反映・デプロイ |
+| Apps Script API の有効化（https://script.google.com/home/usersettings） | clasp が使う |
+| Node.js 18 以上 | 同梱のスクリプト（検証・状態の確認） |
+| Stripe MCP と Stripe CLI（Stripe を使うとき） | 商品・料金・Payment Link の作成、Webhook の登録 |
+| Square の公式 MCP（Square を使うとき） | ロケーションの確認、Webhook の登録 |
+
+決済サービスのキーは、デプロイした Web アプリのセットアップ画面に利用者が自分で登録します。Claude はキーを扱いません。
+
+## 制約
+
+- GAS の Web アプリでは Webhook の署名を検証できず、応答が 302 になります。このプラグインでは、Webhook の内容を決済サービスの API に問い合わせ直して確かめます。さらに、定期的な同期と受付時の確認でも決済を確かめます。そのため、決済サービスの管理画面に Webhook の「失敗」が記録されることがあります。
+- 1 日に送れるメールの数に上限があります（無料の Gmail で約 100 通、Google Workspace で約 1,500 通）。
+- QR コードには Web アプリの URL が入ります。コードを直した後は、同じデプロイを更新してください（新しいデプロイを作ると URL が変わります）。
+
+## 同梱のライブラリ
+
+- [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 2.0.4（MIT License, Copyright (c) 2009 Kazuhiko Arase）：`plugins/my-plugin/skills/gas-event-checkin/assets/gas/QrLib.gs`
+# gas-event-checin
