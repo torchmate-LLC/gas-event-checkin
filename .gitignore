@@ -1,0 +1,5 @@
+*
+!/.claude-plugin
+!/plugins
+!README.md
+!.gitignore
