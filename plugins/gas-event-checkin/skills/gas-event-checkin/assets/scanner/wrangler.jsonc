@@ -1,0 +1,12 @@
+// Cloudflare に静的なページ（Workers の静的アセット）として置くための設定。Worker のコードは無い。
+// 名前（URL の <名前>.<サブドメイン>.workers.dev）はイベントごとに変えるので、ここには書かず deploy の --name で渡す。
+//   npm run build（scripts/build_scanner.cjs が行う） → npx wrangler@latest deploy --name <名前>
+{
+    "$schema": "node_modules/wrangler/config-schema.json",
+    "compatibility_date": "2026-12-21",
+    "assets": {
+        "directory": "./dist",
+        // /search などを再読み込みしても index.html を返す（画面の移動はアプリの中で行う）
+        "not_found_handling": "single-page-application"
+    }
+}

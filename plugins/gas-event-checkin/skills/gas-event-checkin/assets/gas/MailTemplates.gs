@@ -2,7 +2,7 @@
  * メールの文面（件名・本文）を、スプレッドシートの「メール文面」シートで編集できるようにする。
  *
  * - シートは setup と、メニュー「列と分類シートを更新」で作る。すでにあれば中身は変えず、足りないメールの行だけ足す。
- * - 行の初期値は CONFIG.mail.*（autoReply・paidMail・qrMail）。
+ * - 行の初期値は CONFIG.mail.*（autoReply・paidMail・qrMail・paymentReminder）。CONFIG にない paymentReminder は DEFAULT_MAIL の文面を使う。
  * - 送るときはシートの件名・本文を使う。シートがない・行がない・セルが空なら、CONFIG の値を使う。
  * - 行は「キー」列（隠し列）で探すので、行を並べ替えてもよい。キーは変えないこと。
  * - メニュー「メール文面をテスト送信（自分宛て）」で、編集した文面をサンプルの値で確かめられる。
@@ -24,13 +24,39 @@ const MAIL_VARS_HELP = [
   '  {{^key}}…{{/key}} は key が偽のときだけ出す',
 ].join('\n');
 
-/** シートに並べるメール。決済が無効なら決済完了メールは出さない。 */
+/** CONFIG.mail にないときの初期の文面（決済リンクの再送は後から足したため、既存の Config.gs にはない）。 */
+const DEFAULT_MAIL = {
+  paymentReminder: {
+    subject: '【{{eventName}}】お支払いのご案内',
+    body: [
+      '{{name}} 様',
+      '',
+      '{{eventName}} のお支払いがまだ確認できていません。',
+      '次のリンクからお支払いください。',
+      '',
+      'プラン：{{planName}}（{{amount}}）',
+      'お支払い：{{paymentLink}}',
+      '',
+      '参加者 ID：{{participantId}}',
+      '',
+      'お問い合わせ：{{organizer}}（{{contactEmail}}）',
+    ].join('\n'),
+  },
+};
+
+/** 初期の文面（CONFIG.mail、なければ DEFAULT_MAIL）。 */
+function defaultMailTemplate_(key) {
+  return (CONFIG.mail && CONFIG.mail[key]) || DEFAULT_MAIL[key] || {};
+}
+
+/** シートに並べるメール。決済が無効なら決済完了メール・決済リンクの再送は出さない。 */
 function mailTemplateDefs_() {
   const defs = [
     { key: 'autoReply', label: '自動返信', when: 'フォームの送信時に送る。決済が必要なら {{#needsPayment}}…{{paymentLink}}…{{/needsPayment}} で決済リンクを入れる。' },
   ];
   if (paymentEnabled_()) {
     defs.push({ key: 'paidMail', label: '決済完了メール', when: '決済が完了したときに 1 人 1 回送る。領収書が必要な人には PDF を添付する（{{#receiptRequired}}…{{/receiptRequired}} で案内を書く）。' });
+    defs.push({ key: 'paymentReminder', label: '決済リンクの再送', when: '当日、読み取りアプリで未決済の人に「決済リンクを再送」を押したときに送る。{{paymentLink}} を必ず入れる。' });
   }
   defs.push({ key: 'qrMail', label: 'QR メール', when: '当日前の一斉送信で送る。{{qrImage}} の位置に QR コードの画像が入る（必ず入れる）。' });
   return defs;
@@ -43,11 +69,11 @@ let mailTemplateCache_ = null;
 /**
  * メールの件名と本文。シートの値を優先し、空なら CONFIG.mail[key] の値を使う。
  * GAS のサービスがない環境（scripts/preview.cjs）では CONFIG の値だけを使う。
- * @param {string} key autoReply | paidMail | qrMail
+ * @param {string} key autoReply | paidMail | qrMail | paymentReminder
  * @return {{subject:string, body:string, source:string}}
  */
 function mailTemplate_(key) {
-  const fallback = (CONFIG.mail && CONFIG.mail[key]) || {};
+  const fallback = defaultMailTemplate_(key);
   const sheet = readMailTemplateSheet_()[key] || {};
   const t = {
     subject: sheet.subject || fallback.subject || '',
@@ -119,6 +145,7 @@ function buildMailTemplateSheet_(ss) {
         'メニュー「イベント受付 → メール文面をテスト送信（自分宛て）」で確かめられます。'
     );
   }
+  alignHeaderRow_(sheet);
   const lastRow = sheet.getLastRow();
   const keyCol = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map(String).indexOf(MAIL_TEMPLATE_HEADERS[4]) + 1;
   if (!keyCol) throw new Error(`シート「${name}」に「${MAIL_TEMPLATE_HEADERS[4]}」の列がありません。シートの名前を変えるか消してから、もう一度実行してください。`);
@@ -126,7 +153,7 @@ function buildMailTemplateSheet_(ss) {
   const rows = mailTemplateDefs_()
     .filter((d) => existing.indexOf(d.key) < 0)
     .map((d) => {
-      const c = (CONFIG.mail && CONFIG.mail[d.key]) || {};
+      const c = defaultMailTemplate_(d.key);
       return [d.label, sanitizeCell_(c.subject || ''), sanitizeCell_(c.body || ''), d.when, d.key];
     });
   if (rows.length) {
@@ -193,6 +220,10 @@ function sendTestMails_(to) {
     }
     MailApp.sendEmail(mail);
     sent.push(receiptRequired_(paid) ? '決済完了メール（領収書の見本を添付）' : '決済完了メール');
+
+    const r = buildPaymentReminderMail_(unpaid, plan);
+    MailApp.sendEmail(Object.assign({ to, subject: tag(r.subject), body: r.body }, mailOptions_()));
+    sent.push('決済リンクの再送');
   }
 
   const q = buildQrMail_(unpaid, plan);

@@ -58,6 +58,22 @@ function sendAutoReply_(rec, plan) {
   MailApp.sendEmail(Object.assign({ to: rec.email, subject: mail.subject, body: mail.body }, mailOptions_()));
 }
 
+/** 決済リンクの再送メールの件名と本文（読み取りアプリの「決済リンクを再送」から）。 */
+function buildPaymentReminderMail_(rec, plan) {
+  const t = mailTemplate_('paymentReminder');
+  const vars = mailVars_(rec, plan);
+  return {
+    subject: renderTemplate_(t.subject, vars),
+    body: renderTemplate_(t.body, vars).split(QR_MARKER).join(''),
+  };
+}
+
+function sendPaymentReminder_(rec, plan) {
+  if (!rec.email) throw new Error('メールアドレスがありません。');
+  const mail = buildPaymentReminderMail_(rec, plan);
+  MailApp.sendEmail(Object.assign({ to: rec.email, subject: mail.subject, body: mail.body }, mailOptions_()));
+}
+
 /** QR メールの本文（テキスト版と HTML 版）。 */
 function buildQrMail_(rec, plan) {
   const t = mailTemplate_('qrMail');

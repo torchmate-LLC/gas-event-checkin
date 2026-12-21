@@ -13,6 +13,12 @@ const CONFIG = {
     deploymentId: '',
   },
 
+  // 当日の読み取りアプリ（Cloudflare に置く。https://<名前>.<サブドメイン>.workers.dev）の URL。
+  // スキルが置いた後に書く。スプレッドシートのメニュー・セットアップの結果に、スタッフ向けに出す。
+  scanner: {
+    url: '',
+  },
+
   event: {
     name: 'サンプル勉強会 2027',
     dateText: '2027年3月20日（土）13:00〜17:00（受付開始 12:30）',

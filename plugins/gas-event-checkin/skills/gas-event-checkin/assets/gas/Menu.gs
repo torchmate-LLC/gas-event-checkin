@@ -11,11 +11,16 @@ function onOpenSpreadsheet() {
     .addSeparator()
     .addItem('メール文面をテスト送信（自分宛て）', 'menuSendTestMails')
     .addItem('列と分類シートを更新', 'syncColumns')
-    .addItem('受付画面の URL とパスコード', 'showCheckinInfo')
+    .addItem('読み取りアプリの URL とパスコード', 'showCheckinInfo')
     .addToUi();
 }
 
+/** 当日の読み取りアプリの URL と、スタッフのパスコード（アプリのログインで入れる）。 */
 function showCheckinInfo() {
-  const url = webAppUrl_() || '（未設定）';
-  SpreadsheetApp.getUi().alert('受付画面', `URL：${url}\nスタッフのパスコード：${prop_('STAFF_PASSCODE')}`, SpreadsheetApp.getUi().ButtonSet.OK);
+  const url = scannerUrl_() || '（未設定）';
+  SpreadsheetApp.getUi().alert('読み取りアプリ', `URL：${url}\nスタッフのパスコード：${prop_('STAFF_PASSCODE')}`, SpreadsheetApp.getUi().ButtonSet.OK);
+}
+
+function scannerUrl_() {
+  return (CONFIG.scanner && CONFIG.scanner.url) || '';
 }

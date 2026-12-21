@@ -1,8 +1,8 @@
 /**
  * QR コードの作成と Drive への保存。
  *
- * QR の中身は「受付 Web アプリの URL?pid=参加者ID」。受付画面のカメラか、スマホの標準カメラで読む。
- * 受付にはスタッフのパスコードが要るので、参加者が自分で読んでも受付済みにはならない。
+ * QR の中身は「受付 Web アプリの URL?pid=参加者ID」。当日は読み取りアプリ（assets/scanner）で読み、参加者 ID を取り出して受付する。
+ * 参加者が自分のスマホで読むと、受付で提示するよう案内するページが開く（受付済みにはならない）。
  * Web アプリの URL が変わると配った QR が使えなくなるので、再デプロイは「デプロイを管理 → 編集 → 新しいバージョン」で行う。
  */
 
@@ -19,14 +19,6 @@ function createQrBlob_(text, fileName) {
   const dataUrl = qr.createDataURL(CONFIG.qr.cellSize || 8, CONFIG.qr.margin == null ? 4 : CONFIG.qr.margin);
   const bytes = Utilities.base64Decode(dataUrl.split(',')[1]);
   return Utilities.newBlob(bytes, 'image/gif', `${fileName}.gif`);
-}
-
-/** 受付画面に出す決済リンクの QR（data URL）。 */
-function qrDataUrl_(text) {
-  const qr = qrcode(0, 'M');
-  qr.addData(text);
-  qr.make();
-  return qr.createDataURL(6, 4);
 }
 
 function qrRootFolder_() {

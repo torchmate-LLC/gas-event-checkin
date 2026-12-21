@@ -2,7 +2,7 @@
 
 スキルが書き換えるのは `Config.gs` の `CONFIG` だけ（`Keys.gs` は `scripts/init_project.sh` が作る）。ほかの `.gs` は、ユーザーが明示的に頼んだときだけ変える。
 
-後から 1 つの値だけを書き換えるときは `scripts/config_set.cjs` を使う（`webApp`・`paymentLinks`・`locationId` など、Config.gs で 1 回だけ出てくるキー）。
+後から 1 つの値だけを書き換えるときは `scripts/config_set.cjs` を使う（`webApp`・`scanner`・`paymentLinks`・`locationId` など、Config.gs で 1 回だけ出てくるキー）。
 
 ## 目次
 
@@ -21,6 +21,7 @@
 | 決済 | `payment.provider` | `none`・`stripe`・`square` |
 | Stripe の Payment Link | `payment.stripe.paymentLinks` | Stripe MCP で作ったものを `{ general: { url: 'https://buy.stripe.com/...', id: 'plink_...' } }` の形で書く。既存の URL だけでもよい。空のプランは setup で GAS が作る |
 | Web アプリの URL | `webApp.url`・`webApp.deploymentId` | clasp でデプロイした後に書く（references/deploy.md）。聞き取りでは聞かない |
+| 読み取りアプリの URL | `scanner.url` | Cloudflare に置いた後に書く（references/deploy.md 8）。聞き取りでは聞かない |
 | Square のロケーション | `payment.square.locationId` | Square MCP で一覧を取り、ユーザーに選んでもらう（references/payments.md）。テストなら `environment: 'sandbox'` |
 | 領収書 | `receipt.enabled` | true なら、フォームに「領収書（必要／不要）」と「領収書の宛名」が入る。決済が有効なら、決済の完了時に「必要」の人へ領収書の PDF を作って決済完了メールに添付する（QR と同じフォルダに保存） |
 | 領収書の発行者・但し書き・税率 | `receipt.issuerName`・`issuerAddress`・`issuerTel`・`registrationNumber`・`purpose`・`taxRate` | 発行者名が空なら `event.organizer`。登録番号（インボイス）は T + 13 桁。ないなら空。税率は 10・8・0（0 なら内訳なし） |

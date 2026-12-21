@@ -12,9 +12,9 @@ Google フォーム・スプレッドシート・Google Apps Script（GAS）で�
 - 各メール（自動返信・決済完了メール・QR メール）の件名と本文は、スプレッドシートの「メール文面」シートで編集できる。メニューから自分宛てにテスト送信して確かめられる
 - Stripe・Square の決済リンクと Webhook で、決済ステータスを自動で更新する
 - 決済が済んだら決済完了メールを自動で送る（1 人 1 回）。領収書が必要な参加者には領収書の PDF を作って添付する。現金など決済サービスを通さない支払いは、参加者一覧で「決済済」にしてからメニューで送る
-- 当日の QR 受付の Web アプリ。未決済の参加者には決済の QR を出し、決済を確かめられ次第、受付済みにする
+- 当日の QR 受付の読み取りアプリ（React。Cloudflare に置き、スマホのブラウザでカメラの映像から QR を読む）。受付状況の件数・参加者の検索ができ、未決済の参加者には決済の QR を出すか決済リンクを再送し、決済を確かめられ次第、受付済みにする
 
-本番の動作（申込・決済・受付）は、すべて GAS だけで動きます。Claude は準備のときだけ、clasp・Stripe MCP・Stripe CLI・Square MCP を使います。
+本番の動作（申込・決済・受付）は GAS で動きます。読み取りアプリは Cloudflare に置いた静的なページで、GAS の API を呼ぶだけです（データは持ちません）。Claude は準備のときだけ、clasp・Wrangler・Stripe MCP・Stripe CLI・Square MCP を使います。
 
 ## インストール
 
@@ -32,7 +32,8 @@ Google フォーム・スプレッドシート・Google Apps Script（GAS）で�
 | Google アカウント | フォーム・スプレッドシート・Drive・GAS |
 | [clasp](https://github.com/google/clasp)（`npm install -g @google/clasp`） | GAS のプロジェクトの作成・反映・デプロイ |
 | Apps Script API の有効化（https://script.google.com/home/usersettings） | clasp が使う |
-| Node.js 18 以上 | 同梱のスクリプト（検証・状態の確認） |
+| Node.js 20.19 以上 | 同梱のスクリプト（検証・状態の確認）・読み取りアプリのビルド |
+| Cloudflare のアカウント（無料のプランで可）と `npx wrangler login` | 読み取りアプリを置く（Wrangler はインストール不要。npx で使う） |
 | Stripe MCP と Stripe CLI（Stripe を使うとき） | 商品・料金・Payment Link の作成、Webhook の登録 |
 | Square の公式 MCP（Square を使うとき） | ロケーションの確認、Webhook の登録 |
 
