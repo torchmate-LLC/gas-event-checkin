@@ -8,7 +8,7 @@
  *
  * setupCore_ が行うこと：
  *   - スプレッドシートとフォームを作り、フォームの回答の送信先をスプレッドシートにする（「フォーム回答」シート）
- *   - 参加者一覧と分類シートを作る
+ *   - 参加者一覧と分類シート、メールの文面を編集する「メール文面」シートを作る
  *   - QR の保存先フォルダを確かめる（なければ作る）
  *   - スタッフのパスコードを作る
  *   - トリガーを作る（フォーム送信・スプレッドシートを開いたとき・決済の同期・QR の一斉送信）
@@ -53,6 +53,7 @@ function setupCore_() {
 
     buildParticipantSheet_(ss);
     buildViewSheets_(ss);
+    buildMailTemplateSheet_(ss);
     const first = ss.getSheetByName('シート1') || ss.getSheetByName('Sheet1');
     if (first && ss.getSheets().length > 1) ss.deleteSheet(first);
 

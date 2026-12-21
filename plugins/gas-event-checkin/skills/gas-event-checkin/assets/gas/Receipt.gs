@@ -53,16 +53,21 @@ function sendPaidMailFor_(participantId) {
   }
 }
 
-function sendPaidMail_(rec, plan, pdf) {
+/** 決済完了メールの件名と本文。paidAtText を渡すと、決済日時の書式化（GAS のサービス）を使わない（preview.cjs 用）。 */
+function buildPaidMail_(rec, plan, paidAtText) {
+  const t = mailTemplate_('paidMail');
   const vars = mailVars_(rec, plan, {
-    paidAt: formatDateTime_(rec.paidAt),
+    paidAt: paidAtText != null ? paidAtText : formatDateTime_(rec.paidAt),
     receiptNo: receiptNo_(rec),
   });
-  const mail = {
-    to: rec.email,
-    subject: renderTemplate_(CONFIG.mail.paidMail.subject, vars),
-    body: renderTemplate_(CONFIG.mail.paidMail.body, vars).split(QR_MARKER).join(''),
+  return {
+    subject: renderTemplate_(t.subject, vars),
+    body: renderTemplate_(t.body, vars).split(QR_MARKER).join(''),
   };
+}
+
+function sendPaidMail_(rec, plan, pdf) {
+  const mail = Object.assign({ to: rec.email }, buildPaidMail_(rec, plan));
   if (pdf) mail.attachments = [pdf];
   MailApp.sendEmail(Object.assign(mail, mailOptions_()));
 }

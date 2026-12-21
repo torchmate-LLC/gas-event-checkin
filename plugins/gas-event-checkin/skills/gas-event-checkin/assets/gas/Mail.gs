@@ -1,5 +1,6 @@
 /**
  * メールの送信（自動返信・QR の一斉送信）。決済完了メールは Receipt.gs。
+ * 件名・本文は「メール文面」シート（なければ CONFIG.mail）から読む（MailTemplates.gs）。
  *
  * 1 日に送れる数に上限がある（無料の Gmail で約 100 通、Google Workspace で約 1,500 通）。
  * QR の一斉送信は、上限か実行時間（約 5 分）に達したら止め、続きを自動で予約する。
@@ -41,17 +42,27 @@ function mailOptions_() {
   return o;
 }
 
+/** 自動返信の件名と本文。 */
+function buildAutoReplyMail_(rec, plan) {
+  const t = mailTemplate_('autoReply');
+  const vars = mailVars_(rec, plan);
+  return {
+    subject: renderTemplate_(t.subject, vars),
+    body: renderTemplate_(t.body, vars).split(QR_MARKER).join(''),
+  };
+}
+
 function sendAutoReply_(rec, plan) {
   if (!rec.email) throw new Error('メールアドレスがありません。');
-  const vars = mailVars_(rec, plan);
-  const body = renderTemplate_(CONFIG.mail.autoReply.body, vars).split(QR_MARKER).join('');
-  MailApp.sendEmail(Object.assign({ to: rec.email, subject: renderTemplate_(CONFIG.mail.autoReply.subject, vars), body }, mailOptions_()));
+  const mail = buildAutoReplyMail_(rec, plan);
+  MailApp.sendEmail(Object.assign({ to: rec.email, subject: mail.subject, body: mail.body }, mailOptions_()));
 }
 
 /** QR メールの本文（テキスト版と HTML 版）。 */
 function buildQrMail_(rec, plan) {
+  const t = mailTemplate_('qrMail');
   const vars = mailVars_(rec, plan);
-  const text = renderTemplate_(CONFIG.mail.qrMail.body, vars);
+  const text = renderTemplate_(t.body, vars);
   const html =
     '<div style="font-family:sans-serif;line-height:1.7">' +
     escapeHtml_(text)
@@ -61,7 +72,7 @@ function buildQrMail_(rec, plan) {
       .replace(/\n/g, '<br>') +
     '</div>';
   return {
-    subject: renderTemplate_(CONFIG.mail.qrMail.subject, vars),
+    subject: renderTemplate_(t.subject, vars),
     body: text.split(QR_MARKER).join('（QR コードは添付の画像をご覧ください）'),
     htmlBody: html,
   };

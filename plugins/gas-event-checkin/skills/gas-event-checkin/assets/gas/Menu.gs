@@ -9,6 +9,7 @@ function onOpenSpreadsheet() {
   }
   menu
     .addSeparator()
+    .addItem('メール文面をテスト送信（自分宛て）', 'menuSendTestMails')
     .addItem('列と分類シートを更新', 'syncColumns')
     .addItem('受付画面の URL とパスコード', 'showCheckinInfo')
     .addToUi();

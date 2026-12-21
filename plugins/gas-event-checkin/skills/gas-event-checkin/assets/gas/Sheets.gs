@@ -204,7 +204,8 @@ function syncColumns() {
   const ss = getSs_();
   buildParticipantSheet_(ss);
   buildViewSheets_(ss);
-  ss.toast('参加者一覧の列と分類シートを更新しました。');
+  buildMailTemplateSheet_(ss);
+  ss.toast('参加者一覧の列・分類シート・メール文面シートを更新しました。');
 }
 
 function colLetter_(n) {
