@@ -1,5 +1,8 @@
 *
 !/.claude-plugin
+!/.claude-plugin/**
 !/plugins
+!/plugins/**
 !README.md
 !.gitignore
+.DS_Store

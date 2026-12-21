@@ -9,6 +9,8 @@
  * - フォームの項目・参加者一覧の列・分類シートを一覧にする
  * - プランごと（決済前・決済後、領収書の要・不要）に、自動返信と QR メールの文面を出す
  * - 決済が有効なら、決済完了メールの文面も出す
+ * - 文面は CONFIG.mail の値（＝「メール文面」シートの初期値）。セットアップ後にシートで編集した文面は、
+ *   スプレッドシートのメニュー「メール文面をテスト送信（自分宛て）」で確かめる
  * - --qr を付けると、サンプルの QR 画像を書き出す（QR ライブラリが動くかの確認）
  * - --receipt を付けると、サンプルの領収書（PDF にする前の HTML）を書き出す
  *
@@ -120,14 +122,14 @@ cases.forEach((c, i) => {
   };
   context.__rec = rec;
   context.__plan = c.plan;
-  const auto = run('({ s: renderTemplate_(CONFIG.mail.autoReply.subject, mailVars_(__rec, __plan)), b: renderTemplate_(CONFIG.mail.autoReply.body, mailVars_(__rec, __plan)).split(QR_MARKER).join("") })');
+  const auto = run('buildAutoReplyMail_(__rec, __plan)');
   const qr = run('buildQrMail_(__rec, __plan)');
   line(`\n== メールの例 ${i + 1}：${c.plan.name}${c.paymentStatus ? '・' + c.paymentStatus : ''}${c.receipt ? '・領収書' + c.receipt : ''} ==`);
-  line(`--- 自動返信 ---\n件名：${auto.s}\n${auto.b}`);
+  line(`--- 自動返信 ---\n件名：${auto.subject}\n${auto.body}`);
   line(`--- QR メール（テキスト版）---\n件名：${qr.subject}\n${qr.body}`);
   if (c.paymentStatus === '決済済' && CONFIG.mail.paidMail) {
-    const paid = run('(() => { const v = mailVars_(__rec, __plan, { paidAt: "2027/02/01 10:00", receiptNo: receiptNo_(__rec) }); return { s: renderTemplate_(CONFIG.mail.paidMail.subject, v), b: renderTemplate_(CONFIG.mail.paidMail.body, v).split(QR_MARKER).join("") }; })()');
-    line(`--- 決済完了メール${c.receipt === '必要' ? '（領収書の PDF を添付）' : ''} ---\n件名：${paid.s}\n${paid.b}`);
+    const paid = run('buildPaidMail_(__rec, __plan, "2027/02/01 10:00")');
+    line(`--- 決済完了メール${c.receipt === '必要' ? '（領収書の PDF を添付）' : ''} ---\n件名：${paid.subject}\n${paid.body}`);
   }
 });
 

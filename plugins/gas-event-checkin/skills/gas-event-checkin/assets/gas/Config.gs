@@ -108,6 +108,8 @@ const CONFIG = {
     confirmationMessage: 'お申し込みありがとうございます。確認メールをお送りしましたのでご確認ください。',
   },
 
+  // 下の autoReply・paidMail・qrMail の件名・本文は、セットアップ時に「メール文面」シートへ書き込む初期値。
+  // セットアップの後は、スプレッドシートの「メール文面」シートで編集する（シートの値が優先。空なら、ここの値を使う）。
   mail: {
     senderName: 'サンプル勉強会 実行委員会',
     replyTo: 'info@example.com',
@@ -201,5 +203,7 @@ const CONFIG = {
   sheetNames: {
     raw: 'フォーム回答',
     participants: '参加者一覧',
+    // メールの件名・本文を編集するシート。セットアップ時に下の mail.* の文面を初期値として書き込む
+    mailTemplates: 'メール文面',
   },
 };
