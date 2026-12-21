@@ -1,0 +1,53 @@
+@import 'tailwindcss';
+
+/*
+ * デザイントークン。値は画面デザインの各画面の色から取った。
+ * 基本色・ステータス色は同ファイルの「デザインの前提」も参照。
+ * QR 受付アプリは明るい基調にし、白い角丸のカードと黒いピル型のボタンで組む（Issue #91）。
+ * カメラの枠だけは、映像が見やすいよう暗くする。受付結果は全画面の状態色で判別する（色だけに頼らない）。
+ * Tailwind のユーティリティ（bg-canvas、text-fg など）として使う。
+ */
+@theme {
+    /* 欧文と数字は Inter（@fontsource-variable/inter を同梱）、和文は Noto Sans JP（端末にあれば）を使う */
+    --font-sans: 'Inter Variable', 'Noto Sans JP', system-ui, sans-serif;
+
+    /* 画面の背景 */
+    --color-canvas: #f2f3f7;
+    /* 白いボタン・入力欄・カードと、押したときの色 */
+    --color-raised: #ffffff;
+    --color-raised-hover: #e9eaf0;
+    --color-card: #ffffff;
+    --color-card-line: #e3e5ec;
+    --color-card-line-strong: #d3d6df;
+    /* 主なボタン（黒いピル型）と、押したときの色 */
+    --color-pill: #111318;
+    --color-pill-hover: #2a2d36;
+    /* カメラの枠 */
+    --color-camera: #1b1d24;
+    --color-link: #3443d4;
+    --color-link-hover: #2532ae;
+    /* 強調表示のプラン（VIP など）の金色 */
+    --color-highlight: #f5d76e;
+    --color-fg: #111318;
+    --color-fg-muted: #3a3e4a;
+    --color-fg-subtle: #5e6373;
+    --color-ink: #111318;
+    --color-ink-muted: #4a4f63;
+    --color-line: #d3d7e3;
+    --color-accent: #4353e8;
+    --color-accent-hover: #3443d4;
+    --color-danger: #b91c1c;
+    --color-danger-soft: #fef2f2;
+    --color-danger-ink: #991b1b;
+    --color-info-soft: #eff1ff;
+    --color-info-ink: #1e3a8a;
+
+    /* 白いカードの影 */
+    --shadow-card: 0 1px 2px rgb(17 19 24 / 0.04), 0 10px 28px rgb(17 19 24 / 0.05);
+    /* 下の黒いボタンの影 */
+    --shadow-pill: 0 12px 28px rgb(17 19 24 / 0.24);
+}
+
+body {
+    @apply bg-canvas font-sans text-fg;
+}

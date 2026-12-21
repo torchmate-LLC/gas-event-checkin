@@ -9,6 +9,7 @@
 5. 状態の確認
 6. コードを直したときの更新（URL を変えない）
 7. 困ったとき
+8. 当日の読み取りアプリ（Cloudflare）
 
 ## 1. 前提の確認
 
@@ -20,6 +21,7 @@ clasp login --status
 - clasp がない：`npm install -g @google/clasp` でインストールしてよいかをユーザーに聞き、許可があれば実行する。
 - 未ログイン：ユーザーに `! clasp login` を実行してもらう（ブラウザで Google アカウントの承認が要る。Claude は代わりに承認しない）。
 - Apps Script API：https://script.google.com/home/usersettings で「Google Apps Script API」をオンにしてもらう。オフだと `clasp create-script`・`push` が `User has not enabled the Apps Script API` で失敗する。
+- Cloudflare（読み取りアプリを置く）：`npx wrangler@latest whoami` でログインを確かめる。未ログインなら、ユーザーに `! npx wrangler@latest login` を実行してもらう（ブラウザで Cloudflare の承認が要る。アカウントがなければ無料で作ってもらう）。Wrangler はインストールしなくてよい（npx がその場で使う）。
 - clasp のバージョンでコマンドが違う。v3 以降は `create-script`・`open-script`・`create-deployment` / `update-deployment`、v2 は `create`・`open`・`deploy`。`clasp --help` で確かめてから使う。以下は v3 の書き方で、v2 の書き方を括弧に書く。
 
 ## 2. プロジェクトの作成と push
@@ -31,7 +33,7 @@ clasp push --force                                                  # appsscript
 ```
 
 - `.clasp.json`（scriptId）ができる。`.claspignore` で、`.gs`・`.html`・`appsscript.json` だけを push する。
-- push の結果に全ファイル（`Keys.gs`・`Setup.html`・`Checkin.html` を含む）が出ているか確かめる。
+- push の結果に全ファイル（`Keys.gs`・`SetupPage.html` を含む）が出ているか確かめる。
 
 ## 3. Web アプリのデプロイと URL の書き込み
 
@@ -42,10 +44,12 @@ clasp list-deployments                         # （v2：clasp deployments）
 
 - 出力のデプロイ ID（`AKfy…`）を控える。Web アプリの URL は `https://script.google.com/macros/s/<デプロイ ID>/exec`。
 - `@HEAD` のデプロイ（`/dev` 用）は使わない。
-- URL とデプロイ ID を Config.gs に書き、push して同じデプロイを更新する（QR に入る URL を CONFIG から読むため）。
+- URL とデプロイ ID を Config.gs に書く（QR に入る URL を CONFIG から読むため）。続けて 8 の手順で読み取りアプリを置き、その URL も書いてから、push して同じデプロイを更新する。
 
 ```bash
 node <スキル>/scripts/config_set.cjs . webApp '{"url":"https://script.google.com/macros/s/<ID>/exec","deploymentId":"<ID>"}'
+# ここで 8 の手順（読み取りアプリのビルドと配置）を行う
+node <スキル>/scripts/config_set.cjs . scanner '{"url":"https://<名前>.<サブドメイン>.workers.dev"}'
 clasp push --force
 clasp update-deployment <ID> --description "v1: URL を設定"   # （v2：clasp deploy --deploymentId <ID> --description …）
 ```
@@ -88,5 +92,31 @@ clasp update-deployment <CONFIG.webApp.deploymentId> --description "<変更内�
 - **QR が作られない**：Web アプリの URL が CONFIG に入る前に申込があった。URL を書いて push・デプロイの更新をしてから、メニュー「QR コードを作成（未作成の人）」。
 - **メニューが出ない**：スプレッドシートを開き直す。出なければエディタで `reinstallTriggers` を実行。
 - **メールが届かない**：status の `mailQuota`（今日送れる残り）を確かめる。迷惑メールのフォルダも見てもらう。
-- **受付画面で「パスコードが正しくありません」**：メニュー「受付画面の URL とパスコード」で確かめる。変えるならスクリプト プロパティ `STAFF_PASSCODE` を書き換える。
+- **読み取りアプリで「パスコードが正しくありません」**：メニュー「読み取りアプリの URL とパスコード」で確かめる。変えるならスクリプト プロパティ `STAFF_PASSCODE` を書き換える（ログイン中の端末は、次の操作でログイン画面に戻る）。
+- **読み取りアプリで「受付システムから正しい応答がありませんでした」**：GAS の権限が未承認か、Web アプリのアクセスが「全員」になっていない。`status.cjs` で応答を確かめる。
 - **セットアップをやり直したい**：スクリプト プロパティ `SPREADSHEET_ID`・`FORM_ID`・`ITEM_MAP` を消してからセットアップ画面で再実行する（前のフォームとシートは残るので、ユーザーに消してもらう）。
+
+## 8. 当日の読み取りアプリ（Cloudflare）
+
+当日の受付は、React の読み取りアプリ（`assets/scanner/`）で行う。GAS には受付の画面を置かない。GAS の画面は Google の iframe（`sandboxFrame`）の中で動き、その iframe の `allow` に `camera` がないため、`getUserMedia` が許可の表示も出ずに拒否され、カメラの映像で読み取れない（GAS 側では変えられない）。そこでアプリを GAS の外（Cloudflare）に置く。
+
+QR の中身は今までどおり `<webApp.url>?pid=<参加者 ID>`。アプリはここから参加者 ID を取り出す。参加者が自分のスマホで QR を読むと、GAS が「受付でご提示ください」と案内するページを出す（受付はしない）。アプリは `doPost`（`?api=verify|checkin|search|stats|resend`）を呼ぶ。パスコードはアプリに入れない（スタッフが入力し、端末に覚える）。
+
+画面：ログイン（パスコード）→ QR スキャン（受付状況の件数・受付結果のオーバーレイ）／参加者検索（氏名・参加者 ID）→ 参加者詳細（参加受付、未決済なら決済リンクの QR・決済リンクの再送メール・「決済を確認して受付」）。
+
+```bash
+# assets/scanner を <出力先>-scanner/ に複製し、Config.gs の webApp.url とイベント名を渡してビルドする（GAS のフォルダの外）
+node <スキル>/scripts/build_scanner.cjs <出力先>
+
+# Cloudflare に静的なページ（Workers の静的アセット）として置く。初回は npx wrangler login。名前は英小文字・数字・ハイフン
+# 設定は <出力先>-scanner/wrangler.jsonc（dist を配り、/search などの再読み込みでも index.html を返す）
+cd <出力先>-scanner && npx wrangler@latest deploy --name <名前>
+```
+
+- Pages は Workers に統合され、`wrangler pages project create` は失敗する。Workers の静的アセットとして置く。
+- URL は出力の `https://<名前>.<アカウントのサブドメイン>.workers.dev`。`config_set.cjs` で `scanner.url` に書く（メニュー・セットアップの結果に出る）。
+- Web アプリの URL やイベント名を変えたら、もう一度ビルドして同じコマンドで置き直す（URL は変わらない）。
+- GAS のコード（`WebApp.gs` など）を直したときは、6 の手順でデプロイを更新する（アプリは API を呼ぶだけなので、作り直しは要らない）。
+- 動作の確認：パスコードを間違えると「パスコードが正しくありません」、正しいとスキャン画面になり、上に受付状況の件数が出る。
+- 決済リンクの再送メールの文面は「メール文面」シートの「決済リンクの再送」（行がなければセットアップかメニュー「列と分類シートを更新」で足される。なくても初期の文面で送る）。
+- アプリを直すとき：`assets/scanner` で `npm install` → `npm test`・`npm run typecheck`。ローカルで動かすなら `.env.local` に `VITE_GAS_URL`・`VITE_EVENT_NAME` を書いて `npm run dev`。

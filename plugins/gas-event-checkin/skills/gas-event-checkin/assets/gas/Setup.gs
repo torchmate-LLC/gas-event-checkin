@@ -78,7 +78,7 @@ function setupInfo_() {
     'フォーム（編集用）': form.getEditUrl(),
     'スプレッドシート': getSs_().getUrl(),
     'QR の保存先': qrRootFolder_().getUrl(),
-    '受付画面': webAppUrl_(),
+    '読み取りアプリ（当日の受付）': scannerUrl_() || '（未設定）',
     'スタッフのパスコード': prop_('STAFF_PASSCODE'),
   };
 }

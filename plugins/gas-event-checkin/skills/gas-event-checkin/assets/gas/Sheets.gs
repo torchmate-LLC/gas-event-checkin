@@ -6,7 +6,7 @@
  */
 
 /**
- * プルダウンの値ごとの色（背景・文字）。条件付き書式で付ける。受付画面の色（Checkin.html の .chip-…）とそろえる。
+ * プルダウンの値ごとの色（背景・文字）。条件付き書式で付ける。読み取りアプリのバッジの色とそろえる。
  * ファイルの読み込み順に左右されないよう、定数ではなく関数にしている。
  */
 function choiceColors_() {
@@ -22,6 +22,15 @@ function choiceColors_() {
   };
 }
 
+/** 参加者一覧・分類シートのデータの行の高さ（px）。データの行は上下を中央にそろえる。見出しの行もこの高さにする。 */
+const DATA_ROW_HEIGHT = 30;
+
+/** 見出し（1 行目）の高さを固定し、上下左右の中央にそろえる（参加者一覧・分類シート・メール文面シート）。 */
+function alignHeaderRow_(sheet) {
+  sheet.setRowHeightsForced(1, 1, DATA_ROW_HEIGHT);
+  sheet.getRange(1, 1, 1, sheet.getMaxColumns()).setHorizontalAlignment('center').setVerticalAlignment('middle');
+}
+
 /**
  * 参加者一覧の列。CONFIG によって増減する。
  * width は最低の幅（px）。見出しが全部見える幅より狭ければ、見出しに合わせる。
@@ -30,6 +39,7 @@ function participantColumns_() {
   const DATE = 'yyyy/mm/dd hh:mm';
   const cols = [
     { key: 'participantId', header: '参加者ID', width: 120 },
+    { key: 'name', header: '氏名', width: 120 },
     { key: 'status', header: '参加者ステータス', choices: [STATUS.NOT_ATTENDED, STATUS.ATTENDED, STATUS.CANCELLED] },
   ];
   if (paymentEnabled_()) {
@@ -42,7 +52,6 @@ function participantColumns_() {
     if (CONFIG.payment.provider === 'square') cols.push({ key: 'paymentOrderId', header: 'Square注文ID', width: 160 });
   }
   cols.push(
-    { key: 'name', header: '氏名', width: 120 },
     { key: 'email', header: 'メールアドレス', width: 200 },
     { key: 'plan', header: 'プラン', width: 100 },
     { key: 'planId', header: 'プランID' },
@@ -156,7 +165,11 @@ function appendRecord_(ctx, rec) {
     if (c) row[c - 1] = sanitizeCell_(rec[k]);
   });
   ctx.sheet.appendRow(row);
-  return ctx.sheet.getLastRow();
+  const added = ctx.sheet.getLastRow();
+  // シートの行が足りずに増えた行は既定の高さ・配置になるので、データの行にそろえる
+  ctx.sheet.setRowHeightsForced(added, 1, DATA_ROW_HEIGHT);
+  ctx.sheet.getRange(added, 1, 1, width).setVerticalAlignment('middle');
+  return added;
 }
 
 /** 「エラー」列の、prefix で始まるエラーを msg に置き換える（msg が空なら消す）。ほかのエラーは残す。 */
@@ -172,6 +185,7 @@ function setError_(ctx, row, prefix, msg) {
 
 /**
  * 参加者一覧を作る。すでにあれば、足りない列だけを右端に足す（項目を追加したときに使える）。
+ * 既存のシートで「氏名」が「参加者ID」の隣にないときは、隣へ動かす（データ・入力規則・書式も一緒に動く）。
  */
 function buildParticipantSheet_(ss) {
   const cols = participantColumns_();
@@ -180,10 +194,12 @@ function buildParticipantSheet_(ss) {
   const lastCol = sheet.getLastColumn();
   const existing = lastCol > 0 ? sheet.getRange(1, 1, 1, lastCol).getValues()[0].filter(String) : [];
   const missing = cols.filter((c) => existing.indexOf(c.header) < 0);
-  const headers = existing.concat(missing.map((c) => c.header));
+  let headers = existing.concat(missing.map((c) => c.header));
   if (sheet.getMaxColumns() < headers.length) {
     sheet.insertColumnsAfter(sheet.getMaxColumns(), headers.length - sheet.getMaxColumns());
   }
+  sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+  headers = moveNameNextToId_(sheet, headers);
   sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold').setBackground('#eef2f7');
   sheet.setFrozenRows(1);
   sheet.setFrozenColumns(1);
@@ -199,7 +215,17 @@ function buildParticipantSheet_(ss) {
   return sheet;
 }
 
-/** 列を足したとき（CONFIG.fields に項目を足したときなど）に実行する。 */
+/** 「氏名」の列を「参加者ID」の右隣へ動かす（後から並び順を変えたため、既存のシートにも合わせる）。並び替えた後の見出しを返す。 */
+function moveNameNextToId_(sheet, headers) {
+  const idCol = headers.indexOf('参加者ID') + 1;
+  const nameCol = headers.indexOf('氏名') + 1;
+  if (!idCol || !nameCol || nameCol === idCol + 1) return headers;
+  // moveColumns は「動かす前の列番号で数えた destinationIndex の列の前」に入れる。氏名が左右どちらにあっても、参加者ID の次の列の前
+  sheet.moveColumns(sheet.getRange(1, nameCol), idCol + 1);
+  return sheet.getRange(1, 1, 1, headers.length).getValues()[0].map(String);
+}
+
+/** 列を足したとき（CONFIG.fields に項目を足したときなど）や、列の並びを直したいときに実行する。 */
 function syncColumns() {
   const ss = getSs_();
   buildParticipantSheet_(ss);
@@ -276,6 +302,11 @@ function applyColumnStyles_(sheet, headers) {
   const byHeader = {};
   participantColumns_().forEach((c) => (byHeader[c.header] = c));
   const rows = Math.max(sheet.getMaxRows() - 1, 1);
+  // 見出し（1 行目）は高さを固定し、上下左右の中央にそろえる
+  alignHeaderRow_(sheet);
+  // データの行（2 行目から）は高さを固定し、上下を中央にそろえる。折り返しや長い文字があっても広げない
+  sheet.setRowHeightsForced(2, rows, DATA_ROW_HEIGHT);
+  sheet.getRange(2, 1, rows, sheet.getMaxColumns()).setVerticalAlignment('middle');
   headers.forEach((h, i) => {
     if (!h) return;
     const c = byHeader[h] || {};

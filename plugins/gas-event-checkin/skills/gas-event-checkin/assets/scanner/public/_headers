@@ -1,0 +1,12 @@
+# Cloudflare（Workers の静的アセット）のセキュリティヘッダ。
+# - connect-src: 受付の Web アプリ（GAS）。script.google.com に POST し、GAS が script.googleusercontent.com に転送して応答を返す
+# - worker-src: qr-scanner の QR のデコーダー（blob: の URL から作る Web Worker。BarcodeDetector 非対応の iOS Safari などで使う）
+# - child-src: worker-src に対応していないブラウザ（iOS 15.4 以前の Safari など）は child-src で Worker を判定するため、同じものを許可する
+# - img-src: 決済リンクの QR は SVG の要素で描くため外部の画像は不要。data: / blob: は qr-scanner が内部で使う場合に備える
+# - Permissions-Policy: QR の読み取りのため、camera を自分のオリジンに許可する
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; worker-src 'self' blob:; child-src 'self' blob:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' data: blob:; style-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Content-Type-Options: nosniff
+  Permissions-Policy: camera=(self), microphone=(), geolocation=()

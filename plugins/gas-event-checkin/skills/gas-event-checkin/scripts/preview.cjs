@@ -42,7 +42,7 @@ for (const f of files) {
     console.error(`✗ ${f}: ${err.message}`);
   }
 }
-for (const required of ['appsscript.json', 'Checkin.html']) {
+for (const required of ['appsscript.json', 'SetupPage.html']) {
   if (!fs.existsSync(path.join(dir, required))) {
     syntaxOk = false;
     console.error(`✗ ${required} がありません`);
